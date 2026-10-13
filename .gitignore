@@ -1,7 +1,26 @@
 # Shared ignores. Language-specific rules live in klab-cli/.gitignore and klab-daemon/.gitignore.
 
 # JetBrains IDE projects (root workspace, klab-cli in RustRover, klab-daemon in IntelliJ IDEA)
-.idea/
+.idea/*
+
+# Whitelist shared, machine-independent project configurations
+!.idea/misc.xml
+!.idea/modules.xml
+!.idea/vcs.xml
+!.idea/gradle.xml
+!.idea/codeStyles/
+!.idea/runConfigurations/
+
+# Explicitly keep developer-specific files ignored
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/shelf/
+.idea/dictionaries/
+.idea/dataSources/
+.idea/caches/
+.idea/index/
+
 *.iml
 
 # Cargo workspace output (root Cargo.toml); Cargo.lock is committed
