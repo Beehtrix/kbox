@@ -1,42 +1,55 @@
-#[allow(clippy::all)]
-pub mod proto {
-    tonic::include_proto!("dev.klab.daemon");
+use clap::{Parser, Subcommand};
+use klab::daemon::DaemonManager;
+use klab::env::KLAB_DAEMON_PORT;
+use klab::proto::LogsRequest;
+
+#[derive(Parser, Debug)]
+#[command(name = "klab", version, about = "Local Kotlin/JS compiler lab")]
+struct Cli {
+    #[arg(
+        short,
+        long,
+        env = KLAB_DAEMON_PORT,
+        help = "Port of the klab-daemon gRPC server"
+    )]
+    port: Option<u16>,
+
+    #[command(subcommand)]
+    command: Option<Commands>,
 }
 
-fn main() {
-    println!("Hello, world!");
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Ping/connect to daemon and report status
+    DaemonStatus,
 }
 
-// Kotlin/JS Compiler Arguments Reference:
-//
-// Stage 1 (Source .kt -> .klib):
-// fn collect_first_stage_kotlin_js_args(source_file: &Path, output_folder: &Path, stdlib_file: &Path) -> Vec<String> {
-//     vec![
-//         source_file.to_string_lossy().to_string(),
-//         "-libraries".to_string(), stdlib_file.to_string_lossy().to_string(),
-//         "-ir-output-dir".to_string(), output_folder.to_string_lossy().to_string(),
-//         "-ir-output-name".to_string(), source_file.file_stem().unwrap().to_string_lossy().to_string(),
-//     ]
-// }
-//
-// Stage 2 (.klib -> .js):
-// fn collect_second_stage_kotlin_js_args(source_klib: &Path, output_folder: &Path, stdlib_file: &Path) -> Vec<String> {
-//     vec![
-//         source_klib.to_string_lossy().to_string(),
-//         "-Xir-produce-js".to_string(),
-//         "-Xinclude".to_string(), source_klib.to_string_lossy().to_string(),
-//         "-libraries".to_string(), stdlib_file.to_string_lossy().to_string(),
-//         "-ir-output-dir".to_string(), output_folder.to_string_lossy().to_string(),
-//         "-ir-output-name".to_string(), source_klib.file_stem().unwrap().to_string_lossy().to_string(),
-//         "-Xir-module-name".to_string(), "exampleModule".to_string(),
-//         "-Xoptimize-generated-js".to_string(),
-//         "-Xir-dce".to_string(),
-//     ]
-// }
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+
+    match cli.command {
+        Some(Commands::DaemonStatus) => {
+            println!("Connecting to klab-daemon (probing or spawning if necessary)...");
+            let mut client = DaemonManager::connect_or_spawn(cli.port).await?;
+            println!("Connected to klab-daemon successfully.");
+            let response = client.subscribe_logs(LogsRequest {}).await;
+            match response {
+                Ok(_) => println!("Daemon service is healthy and responding to gRPC calls."),
+                Err(e) => println!("Daemon connected, but request returned status: {}", e),
+            }
+        }
+        None => {
+            println!("klab ready. Run `klab daemon-status` or `--help` for options.");
+        }
+    }
+
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {
-    use super::proto::*;
+    use klab::proto::*;
 
     #[test]
     fn test_proto_structs() {
