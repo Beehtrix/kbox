@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>klab — a local Kotlin/JS compiler lab · Research report</title>
+<style>
+  :root {
+    --bg: #fbfbfc; --fg: #1d1f24; --muted: #646a75; --line: #e3e5ea; --card: #ffffff;
+    --accent: #7f52ff; --accent2: #e44857; --ok: #2e9d5b; --warn: #c98a00; --err: #d23c3c;
+    --code-bg: #f3f4f7;
+    --t-bg: #1b1d23; --t-fg: #d6d9e0; --t-dim: #6d7380; --t-line: #343842; --t-sel: #2b3040;
+    --t-kw: #cc7832; --t-fn: #ffc66d; --t-str: #6a8759; --t-num: #6897bb; --t-cm: #808080; --t-ty: #a9b7c6;
+    --t-acc: #a58bff; --t-ok: #5fbf7f; --t-warn: #e0b341; --t-err: #ef6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  code, pre, .term { font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.88em; }
+  pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  a { color: var(--accent); }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh;
+    max-width: 1440px; margin: 0 auto; background: var(--bg); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  html, body { background: #f0f1f4; }
+  nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 24px 18px; border-right: 1px solid var(--line); background: #fff; }
+  nav .brand { font-weight: 800; font-size: 22px; letter-spacing: -0.5px; }
+  nav .brand span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  nav .sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+  nav ol { padding-left: 18px; margin: 0; font-size: 13.5px; }
+  nav li { margin: 4px 0; }
+  nav a { color: var(--fg); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  main { padding: 36px 48px 80px; min-width: 0; }
+  h1 { font-size: 34px; margin: 0 0 6px; letter-spacing: -0.8px; }
+  h2 { font-size: 24px; margin: 52px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); letter-spacing: -0.3px; }
+  h3 { font-size: 18px; margin: 28px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  .lead { color: var(--muted); font-size: 16px; margin-top: 0; }
+  .meta { color: var(--muted); font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14px; background: var(--card); }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f6f9; font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h4 { margin-top: 0; }
+  .callout { border-left: 4px solid var(--accent); background: #f5f1ff; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .callout.warn { border-color: var(--warn); background: #fff8e6; }
+  .callout.ok { border-color: var(--ok); background: #ecf8f0; }
+  .callout.err { border-color: var(--err); background: #fdeeee; }
+  .pill { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); background: #fff; margin-right: 4px; white-space: nowrap; }
+  .pill.ok { color: var(--ok); border-color: #b8e2c7; background: #f1faf4; }
+  .pill.warn { color: #9a6a00; border-color: #f0d793; background: #fffaf0; }
+  .pill.err { color: var(--err); border-color: #f2bcbc; background: #fff5f5; }
+  .pill.acc { color: var(--accent); border-color: #d6c8ff; background: #f8f5ff; }
+  .verdict { display: flex; gap: 16px; align-items: stretch; margin: 20px 0; }
+  .verdict .big { flex: 0 0 170px; border-radius: 12px; color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); font-weight: 800; font-size: 30px; }
+  .verdict .big small { font-size: 12px; font-weight: 500; opacity: 0.9; }
+  .verdict .body { flex: 1; }
+  .figcap { color: var(--muted); font-size: 12.5px; margin-top: 6px; text-align: center; }
+  ul.tight li { margin: 2px 0; }
+
+  /* ---------- diagrams ---------- */
+  .flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .flow .node { background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; text-align: center; min-width: 110px; }
+  .flow .node b { display: block; font-size: 13.5px; }
+  .flow .node small { color: var(--muted); }
+  .flow .node.rust { border-color: #e5a07a; background: #fff6f0; }
+  .flow .node.jvm { border-color: #b8a3ff; background: #f7f3ff; }
+  .flow .node.node-js { border-color: #9dd3a8; background: #f2fbf4; }
+  .flow .arrow { color: var(--muted); font-size: 18px; }
+  .arch { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 14px; margin: 12px 0; }
+  .arch .box { border-radius: 10px; padding: 12px 14px; border: 1.5px solid; font-size: 13.5px; }
+  .arch .box h4 { margin: 0 0 6px; }
+  .arch .box ul { margin: 0; padding-left: 18px; }
+  .arch .rust { border-color: #e5a07a; background: #fff6f0; }
+  .arch .jvm { border-color: #b8a3ff; background: #f7f3ff; }
+  .arch .njs { border-color: #9dd3a8; background: #f2fbf4; }
+  .legend span { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 4px -1px 10px; }
+
+  /* ---------- terminal / TUI mockups ---------- */
+  .term { background: var(--t-bg); color: var(--t-fg); border-radius: 10px; font-size: 12.5px; line-height: 1.55;
+    box-shadow: 0 10px 30px rgba(20, 20, 40, 0.18); overflow: hidden; margin: 14px 0 4px; border: 1px solid #000; }
+  .term .titlebar { background: #2a2d35; padding: 7px 12px; display: flex; align-items: center; gap: 7px; color: var(--t-dim); font-size: 12px; }
+  .term .titlebar i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .term .titlebar i:nth-child(1) { background: #ff5f57; } .term .titlebar i:nth-child(2) { background: #febc2e; } .term .titlebar i:nth-child(3) { background: #28c840; }
+  .term .titlebar .t { margin-left: 10px; }
+  .term .screen { padding: 0; }
+  .term pre { background: none; margin: 0; padding: 10px 14px; color: inherit; font-size: inherit; border-radius: 0; }
+  .tui { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto auto; height: 470px; }
+  .tui.three { grid-template-columns: 210px 1fr 1fr; }
+  .pane { border: 1px solid var(--t-line); margin: -0.5px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .pane.focus { border-color: var(--t-acc); }
+  .pane .ph { display: flex; gap: 0; background: #22252c; border-bottom: 1px solid var(--t-line); font-size: 12px; flex: 0 0 auto; }
+  .pane .ph .title { padding: 4px 10px; color: var(--t-dim); }
+  .pane .ph .tab { padding: 4px 10px; color: var(--t-dim); cursor: pointer; user-select: none; border-right: 1px solid var(--t-line); }
+  .pane .ph .tab.on { color: var(--t-fg); background: var(--t-bg); box-shadow: inset 0 -2px 0 var(--t-acc); }
+  .pane .ph .right { margin-left: auto; padding: 4px 10px; color: var(--t-dim); }
+  .pane .pb { flex: 1; overflow: auto; min-height: 0; position: relative; }
+  .pane .pb .view { display: none; } .pane .pb .view.on { display: block; }
+  .code { display: grid; grid-template-columns: 34px 1fr; }
+  .code .ln { color: var(--t-dim); text-align: right; padding-right: 8px; user-select: none; border-right: 1px solid var(--t-line); }
+  .code .src { padding-left: 10px; white-space: pre; }
+  .code .src div, .code .ln div { height: 19.4px; }
+  .k { color: var(--t-kw); } .f { color: var(--t-fn); } .s { color: var(--t-str); } .n { color: var(--t-num); } .c { color: var(--t-cm); font-style: italic; }
+  .ty { color: var(--t-ty); } .d { color: var(--t-acc); font-weight: 600; } .dim { color: var(--t-dim); }
+  .ok-t { color: var(--t-ok); } .warn-t { color: var(--t-warn); } .err-t { color: var(--t-err); } .acc-t { color: var(--t-acc); }
+  .hl { background: #3a3260; border-radius: 2px; } .hl2 { background: #2f4a3a; border-radius: 2px; }
+  .cur { background: var(--t-fg); color: var(--t-bg); }
+  .squig { text-decoration: underline wavy var(--t-err); text-underline-offset: 3px; }
+  .squigw { text-decoration: underline wavy var(--t-warn); text-underline-offset: 3px; }
+  .add { background: #1f3a2a; display: block; } .del { background: #43232a; display: block; }
+  .statusbar { grid-column: 1 / -1; display: flex; font-size: 12px; background: #22252c; border-top: 1px solid var(--t-line); }
+  .statusbar > span { padding: 3px 10px; }
+  .statusbar .mode { background: var(--t-acc); color: #111; font-weight: 700; }
+  .statusbar .mode.mod { background: var(--t-warn); }
+  .keys { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 3px 10px; font-size: 11.5px; background: var(--t-bg); border-top: 1px solid var(--t-line); color: var(--t-dim); }
+  .keys b { background: var(--t-fg); color: var(--t-bg); padding: 0 3px; border-radius: 2px; font-weight: 600; margin-right: 4px; }
+  .statusbar .grow { flex: 1; }
+  .diagbar { grid-column: 1 / -1; padding: 4px 10px; font-size: 12px; border-top: 1px solid var(--t-line); background: #1f2128; }
+  .cmdline { grid-column: 1 / -1; padding: 3px 10px; font-size: 12.5px; background: var(--t-bg); }
+  .popup { position: absolute; background: #2a2e38; border: 1px solid #454a57; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); font-size: 12px; z-index: 3; min-width: 290px; }
+  .popup div { padding: 1px 10px; display: flex; gap: 10px; }
+  .popup div.sel { background: #3d4560; }
+  .popup .kind { color: var(--t-dim); width: 16px; }
+  .popup .det { color: var(--t-dim); margin-left: auto; }
+  .tree { padding: 6px 4px; }
+  .tree div { padding: 0 6px; white-space: nowrap; cursor: default; }
+  .tree div.sel { background: var(--t-sel); }
+  .phaselist div { padding: 0 8px; white-space: nowrap; }
+  .phaselist div.sel { background: var(--t-sel); }
+  .phaselist .chg { color: var(--t-warn); }
+  .badge-t { font-size: 10.5px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--t-line); color: var(--t-dim); margin-left: 4px; }
+  .mock-note { font-size: 12.5px; color: var(--muted); margin: 4px 0 18px; }
+  .mock-note kbd, kbd { font-family: inherit; font-size: 11.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fff; }
+  .two-col-term { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .roadmap { position: relative; margin: 14px 0; padding-left: 26px; }
+  .roadmap::before { content: ""; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+  .roadmap .step { position: relative; margin-bottom: 14px; }
+  .roadmap .step::before { content: attr(data-n); position: absolute; left: -26px; top: 1px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .roadmap .step b { font-size: 15px; }
+  .roadmap .step .meta { display: block; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } nav { position: static; height: auto; } main { padding: 24px; }
+    .grid2, .grid3, .arch, .two-col-term { grid-template-columns: 1fr; } .tui, .tui.three { grid-template-columns: 1fr; height: auto; } }
+  @media print { nav { display: none; } .layout { grid-template-columns: 1fr; max-width: none; border: none; } .term { box-shadow: none; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand"><span>klab</span></div>
+  <div class="sub">Local Kotlin/JS compiler lab, research report</div>
+  <ol>
+    <li><a href="#tldr">TL;DR</a></li>
+    <li><a href="#problem">Problem &amp; goals</a></li>
+    <li><a href="#constraints">Constraints</a></li>
+    <li><a href="#compiler">What the compiler gives us</a></li>
+    <li><a href="#repo">Local builds: dist / install</a></li>
+    <li><a href="#providers">Compiler providers &amp; versions</a></li>
+    <li><a href="#pipeline">Compile pipeline</a></li>
+    <li><a href="#cli">CLI surface &amp; flags</a></li>
+    <li><a href="#passthrough">Passthrough arguments</a></li>
+    <li><a href="#snippet">Snippet model &amp; directives</a></li>
+    <li><a href="#ui">UI sketches</a></li>
+    <li><a href="#intel">Language intelligence</a></li>
+    <li><a href="#agent">Agent / non-interactive mode</a></li>
+    <li><a href="#arch">Architecture</a></li>
+    <li><a href="#worker">Worker protocol</a></li>
+    <li><a href="#stack">Tech stack</a></li>
+    <li><a href="#alternatives">Alternatives considered</a></li>
+    <li><a href="#prior">Prior art</a></li>
+    <li><a href="#risks">Risks &amp; mitigations</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+    <li><a href="#open">Open questions</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>klab: a local Kotlin/JS compiler lab</h1>
+<p class="lead">A TUI and CLI tool, written in Rust, that compiles Kotlin snippets with <em>your locally built</em> Kotlin/JS compiler (or any released Kotlin 2.0+ compiler) and shows the result:
+JS, source maps, IR lowering dumps, DCE reports and program output. It runs interactively for humans and non-interactively for agents.</p>
+<p class="meta">Status: research / design proposal · Based on the <code>kotlin-alpha</code> worktree · All UI mockups below are HTML sketches, not screenshots.</p>
+
+<!-- ============================================================ -->
+<h2 id="tldr">1. TL;DR</h2>
+<div class="verdict">
+  <div class="big">Feasible<small>and worth building</small></div>
+  <div class="body">
+    <ul class="tight">
+      <li><b>Portable and standalone: klab only reads standard artifacts.</b> A locally built compiler is used through the output of the repo's own public tasks, <code>./gradlew dist</code> (<code>dist/kotlinc</code>) or <code>./gradlew install</code> (<code>~/.m2</code>). That output is a <b>requirement</b>. klab never runs Gradle with custom scripts, never reads <code>build/</code> folders and never changes the Kotlin repo.</li>
+      <li><b>No hot reload.</b> The compiler changes only when you ask: <kbd>Ctrl</kbd>+<kbd>R</kbd> (<code>:refresh</code>) re-reads the distribution and restarts the worker daemon if the compiler changed. A cheap "outdated" hint tells you when that's worth doing.</li>
+      <li><b>Every feature you asked for already exists as a compiler flag</b>: per-module and ES2015 output, phase dumps, DCE reachability info and source maps. klab is orchestration plus visualization, not a compiler fork.</li>
+      <li><b>The REPL becomes "snippet as a document".</b> Kotlin/JS compiles the whole program anyway, so klab recompiles the whole snippet (with virtual <code>// FILE:</code> and <code>// MODULE:</code> sections) on save or after a debounce, and keeps revisions for diffs.</li>
+      <li><b>A built-in TUI editor</b> (ratatui plus a simple <b>nano-like, modeless</b> editor: you just type; Ctrl shortcuts and a command bar do the rest) is the main UI, because only klab understands the multi-file snippet format. <code>klab lsp</code> later gives external editors the same intelligence.</li>
+      <li><b>Not only local builds.</b> A <code>CompilerProvider</code> abstraction also loads released (<code>--compiler=2.2.20</code>), dev (<code>dev:&lt;ver&gt;</code>) and installed (<code>path:&lt;dir&gt;</code>) compilers, which enables <b>comparison mode</b>: your branch vs a release, side by side.</li>
+      <li><b>Kotlin 2.0+ only</b> (K2 + IR-only JS backend). One pipeline model, one flag baseline, enforced by an explicit version check.</li>
+      <li><b>Rust is a good fit</b> for everything except the compiler call itself. That lives in a small JVM worker (about 150–250 lines) loaded per compiler classpath.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="problem">2. Problem &amp; goals</h2>
+<p>When working on the Kotlin/JS backend, the shortest path to the question "what does the compiler do with <em>this</em> code?" today is usually one of these:</p>
+<ul>
+  <li>write a box test, regenerate the tests and run them through Gradle, which is slow and ceremonial for a throwaway question;</li>
+  <li>build <code>dist</code> and call <code>kotlinc-js</code> by hand, which means remembering two long command lines (klib, then link), running Node yourself and digging through dump directories;</li>
+  <li>use play.kotlinlang.org, which can't use your local compiler and shows no IR or DCE.</li>
+</ul>
+<div class="grid3">
+  <div class="card"><h4>🎯 Goal 1: instant feedback</h4>Type a snippet and see the JS, the output and diagnostics within about 1 second, using <em>your branch's</em> compiler.</div>
+  <div class="card"><h4>🔬 Goal 2: inspection</h4>Browse emitted modules, source maps, the IR before and after any lowering, and DCE reachability, including diffs between phases and between revisions.</div>
+  <div class="card"><h4>🤖 Goal 3: agent-friendly</h4>The same engine works headless, with stable JSON output, so coding agents can check JS backend behaviour without writing tests.</div>
+</div>
+<h3>Primary use cases</h3>
+<table>
+  <tr><th>#</th><th>Use case</th><th>How klab answers it</th></tr>
+  <tr><td>U1</td><td>"What does KJS emit for lambdas in per-module ES6?"</td><td><code>klab js --per-module --es6</code>, type <code>fun main() { val l = {}; l() }</code>, open <code>main.mjs</code> in the JS tab.</td></tr>
+  <tr><td>U2</td><td>"What did lowering X do to my code?"</td><td><code>--ir-dump</code>, IR tab: pick a phase and view the before/after diff.</td></tr>
+  <tr><td>U3</td><td>"Why was this declaration kept or removed by DCE?"</td><td><code>--js-dce-dump</code>, DCE tab: reachability tree and <code>:dce why &lt;decl&gt;</code>.</td></tr>
+  <tr><td>U4</td><td>"Reproduce a bug with two modules without a box test."</td><td><code>// MODULE: lib</code> / <code>// MODULE: main(lib)</code> directives in one snippet.</td></tr>
+  <tr><td>U5</td><td>"Did my change alter the output?"</td><td>Revisions plus <code>:diff</code>; <code>--compare=local,dist:../kotlin-master</code> for two worktrees' <code>dist</code> outputs side by side.</td></tr>
+  <tr><td>U6</td><td>Agent verifies a fix.</td><td><code>klab js snippet.kt --json --emit js,dce</code></td></tr>
+  <tr><td>U7</td><td>"Was this already like that in the release?"</td><td><code>klab js --compare=local,2.2.20</code>: the same snippet compiled by both compilers, with JS / IR / DCE diffs (§6, §11.8).</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="constraints">3. Constraints</h2>
+<table>
+  <tr><th>Constraint</th><th>Consequence for the design</th></tr>
+  <tr><td>Name: <b>klab</b> (WIP)</td><td>Binary <code>klab</code>, config <code>~/.config/klab</code>, cache <code>~/.cache/klab</code>.</td></tr>
+  <tr><td><b>Don't touch the Kotlin monorepo; be portable and standalone</b></td><td>No Gradle init scripts, no custom tasks, no reading of <code>build/</code> or <code>out/</code> folders. klab only reads <b>standard artifacts</b>: a kotlinc distribution directory or Maven artifacts.</td></tr>
+  <tr><td><b>Local compiler = <code>dist</code> or <code>install</code> output</b></td><td>To use your branch, run <code>./gradlew dist</code> (or <code>install</code>) yourself. klab treats the result exactly like a release.</td></tr>
+  <tr><td>No hot reload of the compiler</td><td>Manual refresh (<kbd>Ctrl</kbd>+<kbd>R</kbd>, <code>:refresh</code>) restarts the worker daemon only if the compiler changed.</td></tr>
+  <tr><td>Avoid box-test ceremony, but mimic test directives over time</td><td>A small directive parser inside klab, compatible with a useful subset of box-test syntax, plus an export to a real box test.</td></tr>
+  <tr><td>Rust as the implementation language (to practise it)</td><td>Rust owns the CLI, TUI, sessions, orchestration and visualization. The JVM worker is kept minimal.</td></tr>
+  <tr><td>Editing previously written code must be natural</td><td>The unit of state is a whole document, not an append-only list of cells.</td></tr>
+  <tr><td>Multi-file snippets must have correct completion</td><td>Built-in TUI editor plus a virtual-file mapping layer; later, <code>klab lsp</code>.</td></tr>
+  <tr><td>Compiler flags change between versions</td><td><code>--</code> passthrough, flag mapping kept as data (TOML), phases discovered at runtime.</td></tr>
+  <tr><td>Released compilers must work too, not only local builds</td><td>Pluggable compiler providers (local / release / dev / path) behind one interface; the worker doesn't care where the JARs come from.</td></tr>
+  <tr><td><b>Kotlin 2.0+ only</b> (new IR backend)</td><td>No legacy JS backend, no K1 branches; versions below 2.0 are refused unless <code>--force</code>.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="compiler">4. What the compiler already gives us</h2>
+<p>I checked these in <code>kotlin-alpha</code>. They're all plain CLI arguments of <code>K2JSCompiler</code>, so the tool doesn't need internal APIs to <em>compile</em> (it does for completion, see §12).</p>
+<table>
+  <tr><th>Capability</th><th>Compiler arguments</th><th>klab feature</th></tr>
+  <tr><td>Produce a klib from sources</td><td><code>-Xir-produce-klib-dir</code> / <code>-Xir-produce-klib-file</code></td><td>Step 1 of every compile</td></tr>
+  <tr><td>Link a klib to JS</td><td><code>-Xir-produce-js</code>, <code>-Xinclude=&lt;klib&gt;</code>, <code>-libraries</code>, <code>-ir-output-dir</code></td><td>Step 2 of every compile</td></tr>
+  <tr><td>Output granularity</td><td><code>-Xir-per-module</code>, <code>-Xir-per-file</code></td><td><code>--per-module</code>, <code>--per-file</code></td></tr>
+  <tr><td>Target / module kind</td><td><code>-target es2015</code>, <code>-module-kind</code>, finer <code>-Xes-*</code> switches</td><td><code>--es6</code>, <code>--module-kind</code></td></tr>
+  <tr><td>Source maps</td><td><code>-source-map</code>, <code>-source-map-embed-sources</code>, <code>-source-map-prefix</code>, …</td><td>Always on; MAP tab, caret linking</td></tr>
+  <tr><td>Phase list</td><td><code>-Xlist-phases</code></td><td>Phase picker, completion</td></tr>
+  <tr><td>IR dumps</td><td><code>-Xphases-to-dump-before/after</code>, <code>-Xphases-to-dump</code>, <code>-Xdump-directory</code>, <code>-Xverbose-phases</code></td><td><code>--ir-dump</code>, IR tab</td></tr>
+  <tr><td>IR validation</td><td><code>-Xphases-to-validate-before/after</code></td><td><code>--ir-validate</code></td></tr>
+  <tr><td>DCE</td><td><code>-Xir-dce</code>, <code>-Xir-dce-print-reachability-info</code>, <code>-Xir-dce-runtime-diagnostic</code></td><td><code>--js-dce-dump</code>, DCE tab</td></tr>
+  <tr><td>Performance</td><td><code>-Xdump-perf</code></td><td>Timings in the status bar</td></tr>
+</table>
+<div class="callout warn"><b>Version churn.</b> Exact names and availability vary by compiler version. Treat this table as a starting point; klab should discover phases and <code>-X</code> flags at runtime and fall back on the passthrough (§9). All of these exist across the supported 2.0+ range, but their exact spelling and output formats are not a stable contract.</div>
+
+<!-- ============================================================ -->
+<h2 id="repo">5. Local builds: <code>dist</code> / <code>install</code> output as a requirement</h2>
+<p>klab is <b>portable and standalone</b>. It never builds the compiler, never injects Gradle scripts and never looks inside the Gradle build (<code>build/</code>, IntelliJ <code>out/</code>, task names, module paths). It reads only <b>standard, documented artifacts</b>, in exactly two formats:</p>
+<div class="grid2">
+  <div class="card"><h4>📦 Distribution directory</h4><code>lib/*.jar</code> + <code>lib/kotlin-stdlib-js.klib</code> + <code>build.txt</code>. Produced by <code>./gradlew dist</code> in <code>dist/kotlinc/</code>. Release ZIPs and SDKMAN / Homebrew installs have the same layout.</div>
+  <div class="card"><h4>🗂 Maven artifacts</h4><code>kotlin-compiler-embeddable</code> + <code>kotlin-stdlib-js</code> at a version, resolved from POMs. Produced locally by <code>./gradlew install</code> into <code>~/.m2</code>. Dev builds come from the Kotlin dev repository in the same format.</div>
+</div>
+<div class="callout"><b>Requirement.</b> To use a locally built compiler, run <code>./gradlew dist</code> (or <code>./gradlew install</code>) in your worktree first. Both are the repo's own public tasks from its <code>ReadMe.md</code>. klab then treats your branch exactly like a release: a "local compiler" is not a special case, just another distribution or Maven version.</div>
+
+<h3>How it fits together</h3>
+<div class="flow">
+  <div class="node jvm"><b>You</b><small><code>./gradlew dist</code> or <code>install</code></small></div><span class="arrow">→</span>
+  <div class="node rust"><b>Resolve</b><small><code>DistReader</code> / <code>MavenReader</code></small></div><span class="arrow">→</span>
+  <div class="node rust"><b>Snapshot</b><small><code>~/.cache/klab/compilers/&lt;hash&gt;/</code></small></div><span class="arrow">→</span>
+  <div class="node jvm"><b>Worker daemon</b><small>URLClassLoader(snapshot jars)</small></div><span class="arrow">→</span>
+  <div class="node rust"><b>Refresh</b><small><kbd>Ctrl</kbd>+<kbd>R</kbd> when you rebuild</small></div>
+</div>
+
+<h3>What I checked in <code>kotlin-alpha</code></h3>
+<ul>
+  <li><code>dist/kotlinc/lib/</code> already contains <code>kotlin-compiler.jar</code> and <code>kotlin-stdlib-js.klib</code>, the same layout as the release ZIP.</li>
+  <li><code>dist/kotlinc/build.txt</code> holds the version, so the 2.0+ gate (§6) works the same as for releases.</li>
+  <li><code>~/.m2/repository/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.5.255-SNAPSHOT</code> exists from an earlier <code>install</code>.</li>
+</ul>
+
+<h3>Specifying a local compiler</h3>
+<table>
+  <tr><th><code>--compiler=</code></th><th>What klab reads</th><th>Typical use</th></tr>
+  <tr><td><code>dist:~/Work/kotlin/kotlin-alpha</code> (or <code>local</code> inside a checkout)</td><td><code>&lt;repo&gt;/dist/kotlinc/lib/*.jar</code>, <code>kotlin-stdlib-js.klib</code>, <code>build.txt</code></td><td>Daily work on your branch</td></tr>
+  <tr><td><code>path:&lt;dir&gt;/dist/kotlinc</code></td><td>Any distribution directory</td><td>A copied or archived dist, SDKMAN, Homebrew</td></tr>
+  <tr><td><code>m2:2.5.255-SNAPSHOT</code></td><td>POMs and JARs in <code>~/.m2</code></td><td>If you prefer <code>install</code> over <code>dist</code></td></tr>
+</table>
+<p>Internally there are only <b>two resolvers</b>: a distribution-directory reader and a Maven reader. Release ZIPs are distribution directories after unzipping, and <code>~/.m2</code> is just another Maven repository.</p>
+<ul>
+  <li><b>Auto-detection:</b> if the current directory is inside a Kotlin checkout that has <code>dist/kotlinc</code>, <code>local</code> means <code>dist:&lt;root&gt;</code>. This only looks for an existing directory; nothing is generated.</li>
+  <li><b>No output yet:</b> klab doesn't build anything. It fails with a clear message instead (mockup below).</li>
+</ul>
+
+<h3>Snapshot before loading</h3>
+<p><code>./gradlew dist</code> rewrites the JARs in place. If the daemon had them open, it could crash in the middle of a compile. So klab copies (or hard-links, where possible) <code>lib/</code> into <code>~/.cache/klab/compilers/local-&lt;hash&gt;/</code> and loads the worker from there. The hash is computed from JAR sizes, mtimes and the <code>build.txt</code> content. Every snapshot then behaves like an immutable release, and old snapshots are removed by <code>klab compilers gc</code>.</p>
+
+<h3 id="refresh">Manual refresh instead of hot reload</h3>
+<p>Nothing watches the compiler. It changes only when you ask, with <kbd>Ctrl</kbd>+<kbd>R</kbd> in the TUI, <code>:refresh</code> in the command bar, or <code>klab refresh</code> / <code>--refresh</code> headless:</p>
+<ol>
+  <li><b>Re-resolve</b> the spec: read <code>lib/*.jar</code> and <code>build.txt</code> (or the POM and JAR mtimes for <code>m2:</code>) again and compute the fingerprint.</li>
+  <li><b>Unchanged:</b> the status bar shows <span class="pill ok">compiler up to date (2.5.255-SNAPSHOT)</span> and only the current revision is recompiled. The worker stays warm.</li>
+  <li><b>Changed:</b> take a new snapshot, stop the old daemon, start a new one from the snapshot and recompile the current revision: <span class="pill acc">compiler reloaded: 2.5.255-SNAPSHOT (build 14:02) · rev 8 recompiled</span>.</li>
+  <li><b>Releases</b> never change, so refresh only recompiles.</li>
+</ol>
+<table>
+  <tr><th>Detail</th><th>Behaviour</th></tr>
+  <tr><td>"Outdated" hint, no watcher</td><td>On each recompile klab compares the <code>dist</code> fingerprint with the running snapshot (a <code>stat</code> of about 100 files). If they differ: <span class="pill warn">● compiler outdated · ^R</span>. klab tells you; you decide.</td></tr>
+  <tr><td>Refresh during a compile</td><td>The job is cancelled, the daemon restarts, and the revision is marked "aborted (compiler refresh)".</td></tr>
+  <tr><td>Force restart</td><td><code>:refresh!</code> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> in terminals that can tell it apart) restarts the daemon even when nothing changed, for example after an out-of-memory error or a stuck compile.</td></tr>
+  <tr><td>Comparison mode</td><td><code>:refresh</code> refreshes every compiler in the comparison; <code>:refresh local</code> refreshes only that one.</td></tr>
+  <tr><td>Headless</td><td>Without <code>klab daemon</code>, every <code>--json</code> run resolves the compiler from scratch, so agents always get the latest <code>dist</code>. With the daemon, use <code>--refresh</code>.</td></tr>
+  <tr><td>Optional <code>:build</code></td><td>A convenience that runs the plain public <code>./gradlew dist</code> in a background pane and refreshes when it finishes. It's only a shortcut for the command you'd type anyway; no custom scripts.</td></tr>
+</table>
+
+<div class="two-col-term">
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh — no dist yet</span></div>
+  <div class="screen"><pre><span class="ok-t">$</span> cd ~/Work/kotlin/kotlin-swc-box-tests
+<span class="ok-t">$</span> klab js lambda.kt
+<span class="err-t">error:</span> no local compiler found for this checkout.
+  looked for: ./dist/kotlinc/lib/kotlin-compiler.jar
+  klab uses standard build outputs only. Run one of:
+    ./gradlew dist      <span class="dim"># then: klab js --compiler=local</span>
+    ./gradlew install   <span class="dim"># then: klab js --compiler=m2:&lt;version&gt;</span>
+  or use a release:  klab js --compiler=2.2.20</pre></div>
+</div>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — after ./gradlew dist in another pane</span></div>
+  <div class="screen"><pre><span class="ok-t">✔</span> rev 7  410 ms  out: hi
+<span class="warn-t">● compiler outdated</span> <span class="dim">(dist/kotlinc changed 14:02) · ^R refresh</span>
+<span class="dim">^R</span>
+<span class="dim">snapshot  local-5c1e…  (118 jars, hard-linked)</span>
+<span class="dim">daemon    stopped pid 41210 · started pid 41377</span>
+<span class="acc-t">compiler reloaded:</span> 2.5.255-SNAPSHOT (build 14:02)
+<span class="ok-t">✔</span> rev 8  1.9 s (cold)  out: hi</pre></div>
+</div>
+</div>
+<p class="mock-note">Paths, PIDs, counts and timings are illustrative.</p>
+
+<h3>The cost, honestly</h3>
+<ul>
+  <li><code>dist</code> is incremental: after the first run it recompiles only the modules you changed, then <b>repacks <code>kotlin-compiler.jar</code></b>. That repack is the price of staying standalone. It's worth timing in the spike.</li>
+  <li>If it's too slow, <code>install</code> is the next option. It's still a standard task, and klab still only reads <code>~/.m2</code>.</li>
+  <li>Under no circumstances does klab reach into <code>build/</code> directories or IntelliJ <code>out/</code> folders; that would bring back the repo coupling.</li>
+</ul>
+
+<p>Released, dev and installed compilers use the same two readers. See §6.</p>
+
+<!-- ============================================================ -->
+<h2 id="providers">6. Compiler providers &amp; supported versions</h2>
+<p>The worker loads the compiler reflectively in its own <code>URLClassLoader</code>, so it doesn't care where the JARs come from. Every provider is just a way to obtain <b>(classpath, stdlib klib, version)</b> from a standard artifact, and all of them are built on the same two readers (distribution directory, Maven). The rest of klab (worker, two-step pipeline, Node, TUI, revisions, JSON) is the same for all of them.</p>
+<table>
+  <tr><th>Provider</th><th>Spec</th><th>Compiler classpath</th><th>Stdlib klib</th><th>Staleness</th></tr>
+  <tr><td><b>dist</b> (= <code>local</code> inside a checkout)</td><td><code>local</code>, <code>dist:~/Work/kotlin/kotlin-swc-box-tests</code></td><td><code>&lt;repo&gt;/dist/kotlinc/lib/*.jar</code>, produced by <code>./gradlew dist</code> (§5)</td><td><code>dist/kotlinc/lib/kotlin-stdlib-js.klib</code></td><td>Fingerprint; "outdated" hint; snapshot + manual refresh</td></tr>
+  <tr><td><b>m2</b></td><td><code>m2:2.5.255-SNAPSHOT</code></td><td><code>kotlin-compiler-embeddable</code> + transitive deps from <code>~/.m2</code>, produced by <code>./gradlew install</code></td><td><code>kotlin-stdlib-js</code> klib from <code>~/.m2</code></td><td>POM / JAR mtimes; manual refresh</td></tr>
+  <tr><td><b>release</b></td><td><code>2.2.20</code> or <code>release:2.2.20</code></td><td>GitHub Releases <code>kotlin-compiler-&lt;ver&gt;.zip</code> → <code>kotlinc/lib/*.jar</code> (alternative: <code>kotlin-compiler-embeddable</code> + transitive deps from Maven Central)</td><td>From the same ZIP (<code>kotlinc/lib/kotlin-stdlib-js.klib</code>) or <code>org.jetbrains.kotlin:kotlin-stdlib-js:&lt;ver&gt;</code></td><td>None: releases are immutable</td></tr>
+  <tr><td><b>dev</b></td><td><code>dev:2.3.0-dev-1234</code></td><td>Same Maven artifacts from the Kotlin dev / bootstrap repository (no ZIP, so POM resolution is needed)</td><td><code>kotlin-stdlib-js</code> klib from the same repo</td><td>None</td></tr>
+  <tr><td><b>path</b></td><td><code>path:/opt/homebrew/opt/kotlin/libexec</code></td><td>Any distribution directory (<code>&lt;dir&gt;/lib/*.jar</code>), e.g. SDKMAN, Homebrew or a copied <code>dist/kotlinc</code></td><td><code>&lt;dir&gt;/lib/kotlin-stdlib-js.klib</code></td><td>Fingerprint of <code>lib/</code>; manual refresh</td></tr>
+</table>
+
+<h3>The interface</h3>
+<pre><code>// klab-core/src/compiler/provider.rs  (sketch)
+pub struct ResolvedCompiler {
+    pub id: CompilerId,              // "dist:kotlin-alpha@5c1e…", "release:2.2.20", …
+    pub version: KotlinVersion,      // parsed from build.txt / POM version
+    pub classpath: Vec&lt;PathBuf&gt;,
+    pub stdlib_klib: PathBuf,
+    pub min_java: u32,               // picks JAVA_HOME for the worker
+    pub fingerprint: Option&lt;Fingerprint&gt;, // sizes + mtimes + build.txt; None for immutable releases
+}
+
+pub trait CompilerProvider {
+    fn resolve(&amp;self, spec: &amp;CompilerSpec) -&gt; Result&lt;ResolvedCompiler&gt;;
+    fn fetch(&amp;self, spec: &amp;CompilerSpec, progress: &amp;dyn Progress) -&gt; Result&lt;()&gt;; // download (release/dev) or snapshot (dist/m2/path)
+}
+
+// Only two readers exist underneath:
+// DistReader  — lib/*.jar + lib/kotlin-stdlib-js.klib + build.txt  (dist, path, unzipped release)
+// MavenReader — POM resolution in a Maven repo                     (m2 = ~/.m2, dev = Kotlin dev repo)</code></pre>
+<p>Workers are keyed by <code>CompilerId</code>, so <code>local</code> and <code>release:2.2.20</code> can be warm at the same time, which is exactly what comparison mode needs. A refreshed local build gets a new <code>CompilerId</code> (new snapshot hash), so the restart is explicit and clean.</p>
+
+<h3>Downloading without Gradle</h3>
+<ul>
+  <li><b>Release ZIP first.</b> One download contains the whole classpath and the stdlib klib, with no dependency resolution. Rust: <code>reqwest</code> + <code>zip</code> + <code>sha2</code> (verify against the published checksum).</li>
+  <li><b>Dev builds</b> aren't published as ZIPs, so they need Maven POM resolution. Short-term shortcut: shell out to <code>coursier fetch</code>; long-term: a minimal resolver in Rust (or let the worker resolve with Maven Resolver).</li>
+  <li><b>Cache layout</b>, shared by all sessions:</li>
+</ul>
+<pre><code>~/.cache/klab/compilers/
+├─ release-2.2.20/   kotlinc/lib/*.jar  kotlinc/lib/kotlin-stdlib-js.klib  klab.json  phases.txt  xflags.txt
+├─ release-2.1.21/   …
+├─ dev-2.3.0-dev-1234/  jars/  stdlib-js.klib  klab.json
+├─ local-5c1e…/      lib/*.jar (hard-linked snapshot of dist/kotlinc)  klab.json  phases.txt
+└─ m2-2.5.255-SNAPSHOT-9a0b…/  jars/  stdlib-js.klib  klab.json</code></pre>
+
+<h3>Supported versions: Kotlin 2.0+ only</h3>
+<p>klab targets only <b>2.0 and newer</b>: the K2 frontend plus the IR-only Kotlin/JS backend. This is a deliberate simplification, not a limitation that matters for compiler work today.</p>
+<table>
+  <tr><th>Area</th><th>If old versions were supported</th><th>With 2.0+ only</th></tr>
+  <tr><td>Backend</td><td>Legacy JS vs IR, <code>-Xir-only</code>, <code>-Xuse-ir</code></td><td>IR backend only; the two-step pipeline (sources → klib → JS) is the only path</td></tr>
+  <tr><td>Frontend</td><td>K1 and K2, <code>-language-version 1.9</code> quirks</td><td>K2 by default; one diagnostics and IR dump format</td></tr>
+  <tr><td>Flags</td><td>Different names per era</td><td>One base <code>flags.toml</code> plus small per-version overrides</td></tr>
+  <tr><td>Phase names</td><td>Very different lists</td><td>Smaller changes; still read from <code>-Xlist-phases</code></td></tr>
+  <tr><td>Stdlib</td><td><code>.jar</code> with JS inside vs <code>.klib</code></td><td>Always a <code>.klib</code></td></tr>
+  <tr><td>Release ZIP</td><td>Varying layouts</td><td>Stable <code>kotlinc/lib/*.jar</code> layout</td></tr>
+  <tr><td>JDK</td><td>Wide range</td><td>One modern JDK (17 or 21) covers everything</td></tr>
+</table>
+<p><b>What still varies inside 2.0+</b>: the linking entry point (the Build Tools API restricts <code>-Xir-produce-js</code> / <code>-Xinclude</code> in compile operations from 2.6.0), ES target switches (<code>-target es2015</code> vs the <code>-Xes-*</code> family), the IR dump and DCE report formats, and the standalone Analysis API. All of these are handled as data or behind one interface, chosen per <code>ResolvedCompiler.version</code>.</p>
+<div class="callout"><b>The cut-off is a checked rule.</b> Every provider reads the version from the artifact itself (<code>build.txt</code> in a distribution or ZIP, the POM version in Maven). Below 2.0 klab refuses with <code>klab supports Kotlin 2.0+ (IR backend only)</code>; <code>--force</code> lets you try anyway, with no guarantees.</div>
+
+<h3 id="providers-cli">CLI and UX</h3>
+<pre><code>klab js --compiler=local                  # = dist:&lt;checkout&gt;, default inside a checkout with dist/kotlinc
+klab js --compiler=m2:2.5.255-SNAPSHOT    # output of ./gradlew install
+klab js --compiler=2.2.20                 # release, downloaded on first use
+klab js --compiler=dev:2.3.0-dev-1234
+klab js --compiler=path:~/kotlinc
+klab js --compare=local,2.2.20            # compile with both, show diffs
+klab compilers list | fetch 2.2.20 | rm 2.1.0 | gc
+
+:compiler 2.2.20                          # TUI: switch and recompile the current revision
+:diff --compiler=2.2.20 js/main.mjs       # one-off comparison against another compiler</code></pre>
+<ul>
+  <li><b>Outside a worktree</b>, klab defaults to the newest cached release (or fetches the latest one). Colleagues without the monorepo can use it too.</li>
+  <li><b>Comparison mode</b> runs the same <code>VirtualProject</code> through two workers and reuses the existing diff views for JS, IR (phase by phase) and DCE sets. A mockup is in §11.8.</li>
+  <li><b>Completion for release compilers</b> stays syntactic by default: the standalone Analysis API isn't a stable published artifact per release. Use the matching dev-repo artifacts where they exist.</li>
+</ul>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh</span></div>
+  <div class="screen"><pre><span class="ok-t">$</span> klab compilers list
+<span class="dim">ID                               VERSION              JAVA  SIZE    STATUS</span>
+<span class="acc-t">dist:kotlin-alpha</span>@5c1e         2.5.255-SNAPSHOT     17    310 MB  <span class="ok-t">● warm</span>  <span class="warn-t">outdated · ^R</span>
+m2:2.5.255-SNAPSHOT@9a0b         2.5.255-SNAPSHOT     17    120 MB  <span class="dim">cached</span>
+dist:kotlin-swc-box-tests        <span class="dim">—</span>                    —     —       <span class="err-t">no dist/kotlinc (run ./gradlew dist)</span>
+release:2.2.20                   2.2.20               11    92 MB   <span class="ok-t">● warm</span>
+release:2.1.21                   2.1.21               11    88 MB   <span class="dim">cached</span>
+dev:2.3.0-dev-1234               2.3.0-dev-1234       11    95 MB   <span class="dim">cached</span>
+<span class="ok-t">$</span> klab js --compiler=1.9.24
+<span class="err-t">error:</span> klab supports Kotlin 2.0+ (IR backend only); 1.9.24 is not supported. Use --force to try anyway.</pre></div>
+</div>
+<p class="mock-note">Versions, sizes and hashes are illustrative.</p>
+
+<!-- ============================================================ -->
+<h2 id="pipeline">7. Compile pipeline (one revision)</h2>
+<div class="flow">
+  <div class="node rust"><b>snippet.kt</b><small>rope buffer</small></div><span class="arrow">→</span>
+  <div class="node rust"><b>Directive parser</b><small>→ VirtualProject</small></div><span class="arrow">→</span>
+  <div class="node rust"><b>Materialize</b><small>rev-N/src/&lt;module&gt;/&lt;file&gt;.kt</small></div><span class="arrow">→</span>
+  <div class="node jvm"><b>Step 1 per module</b><small>sources → klib (topological order)</small></div><span class="arrow">→</span>
+  <div class="node jvm"><b>Step 2</b><small>klibs → JS (+ IR dumps, DCE)</small></div><span class="arrow">→</span>
+  <div class="node node-js"><b>Node</b><small>run <code>box()</code> / <code>main()</code></small></div><span class="arrow">→</span>
+  <div class="node rust"><b>Index artifacts</b><small>JS, maps, IR, DCE, stdout</small></div>
+</div>
+<h3>Revision layout on disk</h3>
+<pre><code>~/.cache/klab/
+├─ compilers/&lt;compiler-id&gt;/      # snapshots and downloads (§5, §6), phases.txt + xflags.txt per compiler
+└─ sessions/&lt;session-id&gt;/
+   ├─ snippet.kt                 # the document (or a symlink to the user's file)
+   └─ rev-7/
+      ├─ src/lib/a.kt  src/main/b.kt
+      ├─ klib/lib/  klib/main/
+      ├─ js/main.mjs  js/lib.mjs  js/kotlin-kotlin-stdlib.mjs  js/*.map
+      ├─ ir/                     # -Xdump-directory
+      ├─ dce.txt  stdout.txt  stderr.txt
+      └─ result.json             # compiler id, args, diagnostics, timings, exit code</code></pre>
+<h3>Timing budget (estimates to validate in the MVP)</h3>
+<table>
+  <tr><th>Stage</th><th>Cold JVM per run</th><th>Warm worker</th></tr>
+  <tr><td>JVM start + class loading</td><td>1–3 s</td><td>0</td></tr>
+  <tr><td>Step 1 (tiny snippet → klib)</td><td>1–2 s (JIT cold)</td><td>100–300 ms</td></tr>
+  <tr><td>Step 2 (link with stdlib, DCE)</td><td>2–5 s</td><td>300–1000 ms</td></tr>
+  <tr><td>Node run</td><td>50–150 ms</td><td>50–150 ms</td></tr>
+</table>
+<div class="callout"><b>Conclusion:</b> the persistent worker isn't optional for the TUI's "live" feel. A cold JVM is acceptable only for the first MVP and for one-shot agent calls. Even there, <code>klab daemon</code> can keep the worker alive between calls.</div>
+<p>Further speedups once it works: cache the deserialized stdlib between link calls, if the internal API allows it (a stretch goal), or try incremental cache flags (<code>-Xcache-directory</code>) for the link step.</p>
+
+<!-- ============================================================ -->
+<h2 id="cli">8. CLI surface &amp; flags</h2>
+<pre><code>klab refresh [--force]                       # re-resolve the compiler; restart the daemon if it changed
+klab js [FILE] [OPTIONS] [-- COMPILER_ARGS…] # open TUI (default when a TTY is present)
+klab js FILE --compiler=SPEC                 # local | dist:REPO | m2:VER | 2.2.20 | dev:VER | path:DIR (§5, §6)
+klab js FILE --compare=SPEC,SPEC             # compile with two compilers and diff
+klab compilers list|fetch|rm|gc              # manage downloaded compilers
+klab js FILE --json [--emit js,map,ir,dce,out] # headless, one revision, JSON on stdout
+klab js -e 'fun main() { … }' --json         # inline snippet
+klab phases                                  # list lowering phases of the current compiler
+klab daemon start|stop|status                # keep warm workers for agents
+klab lsp                                     # LSP server over snippet files (later)
+klab export-box SNIPPET OUT.kt               # promote a snippet to a real box test</code></pre>
+<table>
+  <tr><th>klab flag</th><th>Maps to</th><th>Step</th></tr>
+  <tr><td><code>--per-module</code> / <code>--per-file</code></td><td><code>-Xir-per-module</code> / <code>-Xir-per-file</code></td><td>link</td></tr>
+  <tr><td><code>--es6</code></td><td><code>-target es2015</code></td><td>link</td></tr>
+  <tr><td><code>--module-kind=es|umd|commonjs|plain</code></td><td><code>-module-kind</code></td><td>link</td></tr>
+  <tr><td><code>--ir-dump[=P1,P2]</code></td><td><code>-Xphases-to-dump-after=…</code> <code>-Xdump-directory=rev/ir</code></td><td>link</td></tr>
+  <tr><td><code>--ir-dump-before=P</code></td><td><code>-Xphases-to-dump-before=P</code></td><td>link</td></tr>
+  <tr><td><code>--js-dce-dump</code></td><td><code>-Xir-dce -Xir-dce-print-reachability-info</code></td><td>link</td></tr>
+  <tr><td><code>--no-dce</code></td><td>drop <code>-Xir-dce</code></td><td>link</td></tr>
+  <tr><td><code>--language=+Feature,-Other</code></td><td><code>-XXLanguage:+Feature</code></td><td>both</td></tr>
+  <tr><td><code>--no-run</code></td><td>skip Node</td><td>n/a</td></tr>
+</table>
+<p>The mapping lives in <code>~/.config/klab/flags.toml</code>, so a rename is a one-line config fix:</p>
+<pre><code>[flags.per-module]
+link = ["-Xir-per-module"]
+[flags.js-dce-dump]
+link = ["-Xir-dce", "-Xir-dce-print-reachability-info"]
+artifacts = ["dce:stdout"]          # tells klab where the report comes from</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="passthrough">9. Passthrough arguments (<code>--</code>)</h2>
+<p>Based on <code>parseCommandLineArguments.kt</code> in <code>cli-base</code>:</p>
+<table>
+  <tr><th>Compiler behaviour</th><th>Consequence</th></tr>
+  <tr><td><code>--</code> is <code>FREE_ARGS_DELIMITER</code>: everything after it becomes a source file.</td><td>klab consumes its own <code>--</code> and never forwards it.</td></tr>
+  <tr><td>Unknown <code>-X…</code> is added to <code>unknownExtraFlags</code>, which is only a <b>warning</b>.</td><td>klab surfaces it prominently; with <code>--strict</code> it's an error.</td></tr>
+  <tr><td>A single-value argument passed twice keeps the last value and warns.</td><td>Passthrough is appended <b>after</b> klab's own arguments, so the user wins.</td></tr>
+  <tr><td>Array arguments (for example <code>-Xphases-to-dump-after=A,B</code>) are <b>merged</b>.</td><td>Passthrough <em>adds</em> to <code>--ir-dump</code>; it doesn't replace it. This is documented.</td></tr>
+</table>
+<pre><code>klab js --per-module -- -Xfoo                    # both steps
+klab js --klib-arg=-Xfoo --link-arg=-Xbar        # per step
+// KLAB_ARGS: -Xfoo           (directive in the snippet)
+// KLAB_LINK_ARGS: -Xbar
+:args +-Xfoo  |  :args --link -Xbar  |  :args reset  |  :cmd</code></pre>
+<p>Arguments klab owns (<code>-ir-output-dir</code>, <code>-Xinclude</code>, <code>-libraries</code>, <code>-Xir-produce-*</code>, <code>-Xdump-directory</code>) can be overridden, but klab warns that "artifacts view may break". <code>:cmd</code> and <code>result.json</code> always contain the exact final argument lists, so every revision can be reproduced and pasted into a bug report.</p>
+
+<!-- ============================================================ -->
+<h2 id="snippet">10. Snippet model &amp; directives</h2>
+<p>Instead of REPL cells, the state is <b>one document</b> that can contain several virtual files and modules. You can edit anything at any time, every compile is a whole-program compile (as Kotlin/JS needs anyway), and each successful compile is saved as a <b>revision</b> for diffs.</p>
+<div class="grid2">
+<div>
+<h4>Example snippet</h4>
+<pre><code>// KLAB_ARGS: -Xir-per-module
+// LANGUAGE: +ContextParameters
+// MODULE: lib
+// FILE: lib.kt
+package lib
+inline fun twice(f: () -&gt; Unit) { f(); f() }
+
+// MODULE: main(lib)
+// FILE: main.kt
+import lib.twice
+fun box(): String {
+    var n = 0
+    twice { n++ }
+    return if (n == 2) "OK" else "fail: $n"
+}</code></pre>
+</div>
+<div>
+<h4>Resulting VirtualProject</h4>
+<pre><code>VirtualProject {
+  args.klib = []  args.link = ["-Xir-per-module"]
+  language  = ["+ContextParameters"]
+  modules = [
+    lib  { deps: [],    files: [lib.kt  → lines 5..6]   }
+    main { deps: [lib], files: [main.kt → lines 10..15] }
+  ]
+  entry = box()      // "OK" check
+}
+position map: (main.kt, 3, 5) ⇄ snippet line 12, col 5</code></pre>
+</div>
+</div>
+<h3>Supported directives (initial subset)</h3>
+<table>
+  <tr><th>Directive</th><th>Meaning</th><th>Origin</th></tr>
+  <tr><td><code>// FILE: name.kt</code></td><td>Starts a virtual file</td><td>box tests</td></tr>
+  <tr><td><code>// MODULE: name(dep1, dep2)</code></td><td>Starts a module; each module is a separate klib, linked in topological order</td><td>box tests</td></tr>
+  <tr><td><code>// LANGUAGE: +F -G</code></td><td>Language features</td><td>box tests</td></tr>
+  <tr><td><code>// WITH_STDLIB</code>, <code>// ES_MODULES</code>, <code>// SPLIT_PER_MODULE</code>, <code>// TARGET_BACKEND: JS_IR</code></td><td>Mapped to flags or ignored as needed</td><td>box tests</td></tr>
+  <tr><td><code>// KLAB_ARGS:</code> / <code>// KLAB_KLIB_ARGS:</code> / <code>// KLAB_LINK_ARGS:</code></td><td>Raw compiler args</td><td>klab</td></tr>
+  <tr><td><code>// KLAB_DUMP: PhaseName</code></td><td>Dump IR after this phase</td><td>klab</td></tr>
+  <tr><td><code>// KLAB_RUN: none|main|box</code></td><td>Entry point</td><td>klab</td></tr>
+  <tr><td><code>// KLAB_COMPILER: 2.2.20</code></td><td>Pin the snippet to a compiler (overridden by <code>--compiler</code>)</td><td>klab</td></tr>
+</table>
+<p>Unknown box-test directives are kept and shown in grey with a hint ("ignored by klab"), so pasting an existing test works without edits. <code>klab export-box</code> strips the <code>KLAB_*</code> directives and writes a test file in box-test format.</p>
+
+<!-- ============================================================ -->
+<h2 id="ui">11. UI sketches</h2>
+<p>All sketches are live HTML. <b>The tabs in the right panes can be clicked.</b> The visual language follows a typical ratatui app: a bordered pane per concern, a status line and a <b>nano-style shortcut bar</b> at the bottom.</p>
+
+<h3 id="ui-editing">Editing model: modeless, nano-like</h3>
+<p>The editor is a plain console editor in the spirit of <b>nano</b>: there are no modes, typing inserts text, and every action is a visible Ctrl/Alt shortcut listed in the bar at the bottom. The klab commands (<code>:ir</code>, <code>:dce why</code>, <code>:diff</code>, <code>:args</code>, <code>:cmd</code>, <code>:compiler</code>, <code>:refresh</code>) are typed into a <b>command bar</b> opened with <kbd>Ctrl</kbd>+<kbd>T</kbd>. The <code>:</code> prefix is just the command syntax, shared with the plain <code>--watch</code> prompt; it's never a key you press in the editor.</p>
+<table>
+  <tr><th>Key</th><th>Action</th></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save and compile now (otherwise a 300 ms debounce after you stop typing)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td>Command bar with history and completion (<code>:ir after=…</code>, <code>:diff 6 7</code>, …)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>R</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></td><td>Refresh the compiler (restart the daemon if it changed) / force a restart</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Completion popup (it also opens automatically after <code>.</code> and in directives)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo / redo</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>F3</kbd></td><td>Find / find next. In list panes it filters (phases, DCE tree).</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd>, <kbd>Shift</kbd>+arrows</td><td>Usual selection and clipboard</td></tr>
+  <tr><td><kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd></td><td>Move focus to the next / previous pane (<kbd>Tab</kbd> stays indentation in the editor)</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>6</kbd></td><td>Switch artifact tabs (JS, IR, DCE, MAP, OUT, FILES)</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Close a popup or the command bar, or return focus to the editor</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Help: every shortcut on one screen</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Q</kbd></td><td>Quit (asks first if there are unsaved changes)</td></tr>
+</table>
+<p>Inside read-only panes (IR, DCE, comparison), the arrow keys, <kbd>Enter</kbd> and the few shortcuts listed in the bottom bar are enough. There are no modal single-letter commands to remember. Key bindings are configurable in <code>~/.config/klab/keys.toml</code>. Bar notation follows nano: <code>^X</code> means <kbd>Ctrl</kbd>+<kbd>X</kbd>, <code>M-X</code> means <kbd>Alt</kbd>+<kbd>X</kbd>.</p>
+<div class="callout warn"><b>Terminal key limits.</b> Some combinations can't be told apart in a classic terminal: <kbd>Ctrl</kbd>+<kbd>I</kbd> is the same key as <kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>M</kbd> and <kbd>Ctrl</kbd>+<kbd>J</kbd> are the same as <kbd>Enter</kbd>, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> looks like <kbd>Ctrl</kbd>+<kbd>R</kbd>. klab avoids the first three, and enables the kitty keyboard protocol through <code>crossterm</code> where the terminal supports it. Force-refresh therefore always has a fallback: <code>:refresh!</code> in the command bar.</div>
+
+<h3 id="ui-main">11.1 Main view: editor + artifacts (use case U1)</h3>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab js --per-module --es6 --ir-dump --js-dce-dump lambda.kt — kotlin-alpha</span></div>
+  <div class="tui" id="mock-main">
+    <div class="pane focus" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">lambda.kt</span><span class="right">module <span class="acc-t">main</span> · file <span class="acc-t">main.kt</span></span></div>
+      <div class="pb">
+        <div class="code">
+          <div class="ln"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div></div>
+          <div class="src"><div><span class="c">// </span><span class="d">MODULE:</span><span class="c"> main</span></div><div><span class="c">// </span><span class="d">FILE:</span><span class="c"> main.kt</span></div><div><span class="k">fun</span> <span class="f">main</span>() {</div><div>    <span class="k">val</span> l = <span class="hl">{ </span><span class="hl s">println</span><span class="hl">(</span><span class="hl s">"hi"</span><span class="hl">) }</span></div><div>    <span class="hl">l</span><span class="hl cur">(</span><span class="hl">)</span></div><div>    <span class="k">val</span> sum = { a: <span class="ty">Int</span>, b: <span class="ty">Int</span> -&gt; a + b }</div><div>    <span class="f">println</span>(sum(<span class="n">1</span>, <span class="n">2</span>))</div><div>}</div><div></div><div></div><div></div><div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="pane" style="grid-row: 1 / 3;">
+      <div class="ph">
+        <span class="tab on" data-v="js">JS</span><span class="tab" data-v="ir">IR</span><span class="tab" data-v="dce">DCE</span><span class="tab" data-v="map">MAP</span><span class="tab" data-v="out">OUT</span><span class="tab" data-v="files">FILES</span>
+        <span class="right">rev 7</span>
+      </div>
+      <div class="pb">
+        <div class="view on" data-v="js">
+          <div class="code">
+            <div class="ln"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div><div>13</div><div>14</div><div>15</div><div>16</div><div>17</div></div>
+            <div class="src"><div><span class="c">// js/main.mjs  (per-module, es2015)</span></div><div><span class="k">import</span> { println2shhhgwwt4c61 <span class="k">as</span> println } <span class="k">from</span> <span class="s">'./kotlin-kotlin-stdlib.mjs'</span>;</div><div><span class="k">import</span> { Unit_instance } <span class="k">from</span> <span class="s">'./kotlin-kotlin-stdlib.mjs'</span>;</div><div></div><div><span class="k">function</span> <span class="f">main$lambda</span>() {</div><div>  println(<span class="s">'hi'</span>);</div><div>  <span class="k">return</span> Unit_instance;</div><div>}</div><div><span class="k">function</span> <span class="f">main$lambda_0</span>(a, b) {</div><div>  <span class="k">return</span> a + b | <span class="n">0</span>;</div><div>}</div><div><span class="k">function</span> <span class="f">main</span>() {</div><div>  <span class="k">var</span> l = <span class="hl">main$lambda</span>;</div><div>  <span class="hl">l()</span>;</div><div>  <span class="k">var</span> sum = main$lambda_0;</div><div>  println(sum(<span class="n">1</span>, <span class="n">2</span>));</div><div>}</div></div>
+          </div>
+        </div>
+        <div class="view" data-v="ir"><pre><span class="dim">phase:</span> <span class="acc-t">after &lt;lambda-lowering phase&gt;</span>  <span class="dim">[p]ick  [d]iff prev phase</span>
+<span class="k">FUN</span> name:main visibility:public modality:FINAL returnType:kotlin.Unit
+  <span class="k">BLOCK_BODY</span>
+    <span class="k">VAR</span> name:l type:kotlin.Function0&lt;kotlin.Unit&gt; [val]
+      <span class="f">FUNCTION_REFERENCE</span> 'private final fun main$lambda (): kotlin.Unit'
+    <span class="k">CALL</span> 'public abstract fun invoke (): R' type=kotlin.Unit
+      $this: <span class="k">GET_VAR</span> 'val l: ...' type=kotlin.Function0&lt;kotlin.Unit&gt;
+<span class="dim">…</span></pre></div>
+        <div class="view" data-v="dce"><pre><span class="dim">DCE reachability (rev 7) · kept 214 · removed 3 891</span>
+<span class="ok-t">●</span> main                        <span class="dim">← entry point</span>
+<span class="ok-t">  ●</span> main$lambda               <span class="dim">← referenced from main</span>
+<span class="ok-t">    ●</span> println(Any?)           <span class="dim">← called from main$lambda</span>
+<span class="ok-t">  ●</span> main$lambda_0
+<span class="err-t">○</span> kotlin.collections.HashMap  <span class="dim">removed</span>
+<span class="dim">:dce why &lt;decl&gt;   :dce removed   :dce filter &lt;text&gt;</span></pre></div>
+        <div class="view" data-v="map"><pre><span class="dim">main.mjs.map · caret at main.kt:3:5</span>
+<span class="acc-t">main.kt:3:5</span>  →  main.mjs:14:3   <span class="dim">l()</span>
+<span class="acc-t">main.kt:2:13</span> →  main.mjs:13:11  <span class="dim">main$lambda</span>
+<span class="acc-t">main.kt:2:15</span> →  main.mjs:6:3    <span class="dim">println('hi')</span>
+<span class="dim">mappings: 23 · sources: main.kt · names: 7</span></pre></div>
+        <div class="view" data-v="out"><pre><span class="dim">$ node --enable-source-maps js/main.mjs</span>
+hi
+3
+<span class="ok-t">exit 0</span> <span class="dim">· 64 ms</span></pre></div>
+        <div class="view" data-v="files"><div class="tree">
+          <div class="dim">rev-7/</div>
+          <div>  ▾ js/</div>
+          <div class="sel">      main.mjs <span class="badge-t">1.2 KB</span></div>
+          <div>      main.mjs.map</div>
+          <div>      kotlin-kotlin-stdlib.mjs <span class="badge-t">88 KB</span></div>
+          <div>  ▸ ir/ <span class="badge-t">3 phases</span></div>
+          <div>  ▸ klib/</div>
+          <div>    dce.txt</div>
+          <div>    result.json</div>
+        </div></div>
+      </div>
+    </div>
+    <div class="diagbar"><span class="ok-t">✔ rev 7</span> <span class="dim">·</span> klib 142 ms <span class="dim">·</span> link 388 ms <span class="dim">·</span> run 64 ms <span class="dim">·</span> 0 errors <span class="dim">·</span> <span class="warn-t">1 warning</span>: <span class="dim">variable 'sum' could be inlined (main.kt:4)</span></div>
+    <div class="statusbar"><span class="mode">saved</span><span>main.kt:3:5</span><span class="dim">per-module · es2015 · dce</span><span class="grow"></span><span class="dim">compiler: dist:kotlin-alpha 2.5.255-SNAPSHOT</span><span class="ok-t">● worker warm</span></div>
+    <div class="keys"><span><b>^S</b>Save+compile</span><span><b>^T</b>Command</span><span><b>^R</b>Refresh compiler</span><span><b>^Space</b>Complete</span><span><b>^F</b>Find</span><span><b>F6</b>Next pane</span><span><b>M-1..6</b>Tabs</span><span><b>^G</b>Help</span><span><b>^Q</b>Quit</span></div>
+  </div>
+</div>
+<p class="mock-note">The caret on <code>l()</code> (line 5) highlights the mapped range in the JS (purple), using the source map. <kbd>F6</kbd> switches panes, <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>6</kbd> switch artifact tabs, <kbd>Ctrl</kbd>+<kbd>S</kbd> or a 300 ms debounce triggers a compile. As in nano, the bottom bar always shows the available shortcuts. The JS shown is illustrative.</p>
+
+<h3 id="ui-ir">11.2 IR lowering explorer (use case U2)</h3>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — IR · rev 7</span></div>
+  <div class="tui three">
+    <div class="pane focus" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">phases (87)</span><span class="right">^F filter</span></div>
+      <div class="pb phaselist"><pre style="padding:4px 0">
+<div>  <span class="dim">…</span></div><div>  ValidateIrBeforeLowering</div><div>  <span class="chg">●</span> InlineCallableReferences</div><div>  <span class="chg">●</span> FunctionInlining</div><div>    ArrayConstructor</div><div>    LateinitLowering</div><div class="sel">▸ <span class="chg">●</span> LocalDeclarations…</div><div>  <span class="chg">●</span> CallableReferenceLowering</div><div>    ClassReferenceLowering</div><div>    PrimitiveCompanion</div><div>  <span class="chg">●</span> ES6ConstructorLowering</div><div>    <span class="dim">…</span></div></pre></div>
+    </div>
+    <div class="pane" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">before · main.kt</span></div>
+      <div class="pb"><pre><span class="k">FUN</span> name:main
+  <span class="k">BLOCK_BODY</span>
+    <span class="k">VAR</span> name:l
+<span class="del">      <span class="f">FUN_EXPR</span> type=kotlin.Function0&lt;Unit&gt;</span><span class="del">        <span class="k">FUN</span> LOCAL_FUNCTION_FOR_LAMBDA</span><span class="del">          name:&lt;anonymous&gt;</span><span class="del">          <span class="k">BLOCK_BODY</span></span><span class="del">            <span class="k">CALL</span> 'println(Any?)'</span>    <span class="k">CALL</span> 'invoke(): R'
+      $this: <span class="k">GET_VAR</span> 'val l'</pre></div>
+    </div>
+    <div class="pane" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">after · main.kt</span><span class="right"><span class="ok-t">+4</span> <span class="err-t">−5</span></span></div>
+      <div class="pb"><pre><span class="add"><span class="k">FUN</span> name:main$lambda visibility:private</span><span class="add">  <span class="k">BLOCK_BODY</span></span><span class="add">    <span class="k">CALL</span> 'println(Any?)'</span><span class="k">FUN</span> name:main
+  <span class="k">BLOCK_BODY</span>
+    <span class="k">VAR</span> name:l
+<span class="add">      <span class="f">FUNCTION_REFERENCE</span> 'main$lambda'</span>    <span class="k">CALL</span> 'invoke(): R'
+      $this: <span class="k">GET_VAR</span> 'val l'</pre></div>
+    </div>
+    <div class="diagbar"><span class="warn-t">●</span> = phase changed IR of <b>your</b> files (stdlib filtered) <span class="dim">· ↑/↓ select phase</span></div>
+    <div class="statusbar"><span class="mode">IR</span><span>LocalDeclarations…  (42/87)</span><span class="grow"></span><span class="dim">dumps: after all phases (opt-in) · 18 MB</span></div>
+    <div class="keys"><span><b>^N</b>Next changed phase</span><span><b>^P</b>Prev changed phase</span><span><b>^L</b>Only file under caret</span><span><b>^K</b>Kotlin-like dump</span><span><b>^F</b>Filter</span><span><b>Esc</b>Back to editor</span></div>
+  </div>
+</div>
+<p class="mock-note">The killer feature: <b>"which phases touched my code, and how?"</b> klab dumps the IR before and after each phase, filters the dump down to the user's files, hashes each phase's output and marks the phases where it changed (●). Phase names come from <code>-Xlist-phases</code> and are shown here only as examples.</p>
+
+<h3 id="ui-dce">11.3 DCE explorer (use case U3)</h3>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — DCE · rev 7</span></div>
+  <div class="tui" style="height: 330px;">
+    <div class="pane focus" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="tab on">kept (214)</span><span class="tab">removed (3 891)</span><span class="tab">Δ vs rev 6</span><span class="right">^F filter</span></div>
+      <div class="pb"><div class="tree">
+        <div>▾ <span class="ok-t">●</span> main <span class="dim">[entry]</span></div>
+        <div>    ▾ <span class="ok-t">●</span> main$lambda</div>
+        <div class="sel">        ▸ <span class="ok-t">●</span> kotlin.io.println(Any?)</div>
+        <div>    ▸ <span class="ok-t">●</span> main$lambda_0</div>
+        <div>▸ <span class="ok-t">●</span> kotlin.Unit <span class="dim">[runtime root]</span></div>
+        <div>▸ <span class="ok-t">●</span> kotlin.js.* <span class="dim">[intrinsics, 37]</span></div>
+      </div></div>
+    </div>
+    <div class="pane" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">:dce why kotlin.io.println(Any?)</span></div>
+      <div class="pb"><pre><span class="acc-t">kotlin.io.println(Any?)</span> is reachable:
+  main                       <span class="dim">entry point (exported main)</span>
+   └─ main$lambda            <span class="dim">FUNCTION_REFERENCE in main</span>
+       └─ println(Any?)      <span class="dim">CALL in main$lambda</span>
+
+<span class="dim">Δ vs rev 6:</span>
+<span class="ok-t">+ kotlin.io.println(Any?)</span>
+<span class="ok-t">+ kotlin.io.BaseOutput</span>  <span class="dim">(+11 transitively)</span>
+<span class="dim">size: main.mjs 1.2 KB (+0.4) · stdlib 88 KB (+6.1)</span></pre></div>
+    </div>
+    <div class="statusbar"><span class="mode">DCE</span><span>parsed from -Xir-dce-print-reachability-info</span><span class="grow"></span></div>
+    <div class="keys"><span><b>Enter</b>Expand</span><span><b>^W</b>Why reachable</span><span><b>M-J</b>Jump to source</span><span><b>^F</b>Filter</span><span><b>Esc</b>Back to editor</span></div>
+  </div>
+</div>
+<p class="mock-note">klab parses the reachability report (printed on stdout) into a graph. "Why" is the shortest path from a root. "Δ vs rev N" answers "what did my edit pull in?". The report format isn't a stable API, so the parser is kept separate and tolerant.</p>
+
+<h3 id="ui-completion">11.4 Completion &amp; diagnostics in a multi-module snippet</h3>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab js modules.kt</span></div>
+  <div class="tui" style="height: 360px; grid-template-columns: 1fr;">
+    <div class="pane focus" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">modules.kt</span><span class="right">module <span class="acc-t">main(lib)</span> · file <span class="acc-t">main.kt</span></span></div>
+      <div class="pb">
+        <div class="code">
+          <div class="ln"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div><div>13</div></div>
+          <div class="src"><div><span class="c">// </span><span class="d">MODULE:</span><span class="c"> lib</span></div><div><span class="c">// </span><span class="d">FILE:</span><span class="c"> lib.kt</span></div><div><span class="k">package</span> lib</div><div><span class="k">class</span> <span class="ty">Greeter</span>(<span class="k">val</span> name: <span class="ty">String</span>) { <span class="k">fun</span> <span class="f">greet</span>() = <span class="s">"hi $name"</span> }</div><div><span class="k">internal fun</span> <span class="f">secret</span>() = <span class="n">42</span></div><div></div><div><span class="c">// </span><span class="d">MODULE:</span><span class="c"> main(</span><span class="acc-t">lib</span><span class="c">)</span></div><div><span class="c">// </span><span class="d">FILE:</span><span class="c"> main.kt</span></div><div><span class="k">import</span> lib.*</div><div><span class="k">fun</span> <span class="f">box</span>(): <span class="ty">String</span> {</div><div>    <span class="k">val</span> x = <span class="squig">secret</span>()</div><div>    <span class="k">return</span> <span class="ty">Greeter</span>(<span class="s">"OK"</span>).gr<span class="cur"> </span></div><div>}</div></div>
+        </div>
+        <div class="popup" style="left: 262px; top: 236px;">
+          <div class="sel"><span class="kind acc-t">ƒ</span>greet()<span class="det">String · lib.Greeter</span></div>
+          <div><span class="kind acc-t">ƒ</span>equals(other: Any?)<span class="det">Boolean</span></div>
+          <div><span class="kind acc-t">ƒ</span>hashCode()<span class="det">Int</span></div>
+          <div><span class="kind warn-t">p</span>name<span class="det">String</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="diagbar"><span class="err-t">✖ main.kt:3:13</span> Cannot access 'fun secret(): Int': it is internal in module 'lib'  <span class="dim">· from analysis worker (live) · 1 error · compile skipped</span></div>
+    <div class="statusbar"><span class="mode mod">modified</span><span>main.kt:4:30</span><span class="grow"></span><span class="dim">completion: Analysis API (kotlin-alpha) · JS platform</span></div>
+    <div class="keys"><span><b>Enter</b>Accept</span><span><b>Esc</b>Close popup</span><span><b>^Space</b>Complete</span><span><b>^S</b>Save+compile</span><span><b>^T</b>Command</span></div>
+  </div>
+</div>
+<p class="mock-note">Completion and the "internal" error are correct only because klab knows that <code>main</code> and <code>lib</code> are separate modules. An external editor that sees one plain <code>.kt</code> file can't know that. That's the main argument for the built-in editor plus <code>klab lsp</code>.</p>
+
+<h3 id="ui-directives">11.5 Directive and flag completion (syntactic, available from day one)</h3>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab js scratch.kt</span></div>
+  <div class="tui" style="height: 230px; grid-template-columns: 1fr;">
+    <div class="pane focus" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">scratch.kt</span></div>
+      <div class="pb">
+        <div class="code">
+          <div class="ln"><div>1</div><div>2</div><div>3</div></div>
+          <div class="src"><div><span class="c">// </span><span class="d">KLAB_ARGS:</span><span class="c"> -Xir-per-module -Xphases-to-dump-after=Inl</span><span class="cur"> </span></div><div><span class="k">fun</span> <span class="f">main</span>() {}</div><div></div></div>
+        </div>
+        <div class="popup" style="left: 395px; top: 22px;">
+          <div class="sel"><span class="kind acc-t">φ</span>InlineCallableReferences…<span class="det">phase #31</span></div>
+          <div><span class="kind acc-t">φ</span>InlineFunctionsLowering<span class="det">phase #33</span></div>
+          <div><span class="kind acc-t">φ</span>InlineClassLowering<span class="det">phase #58</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="statusbar"><span class="mode mod">modified</span><span>source: -Xlist-phases (cached per compiler snapshot)</span><span class="grow"></span></div>
+  </div>
+</div>
+<p class="mock-note">The same completion engine covers directive names, <code>LANGUAGE:</code> features, <code>-X</code> flags (from the compiler's <code>-X</code> help) and phase names. No LSP will ever offer these, and they cost almost nothing to build. The phase names shown are placeholders.</p>
+
+<h3 id="ui-diff">11.6 Revision diff (use case U5)</h3>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — :diff 6 7 js/main.mjs</span></div>
+  <div class="screen"><pre><span class="dim">--- rev 6  js/main.mjs   (es5)</span>
+<span class="dim">+++ rev 7  js/main.mjs   (es2015)</span>
+<span class="dim">@@ -4,9 +4,7 @@</span>
+<span class="del">-function main$lambda() {</span><span class="del">-  return function () {</span><span class="del">-    println('hi');</span><span class="del">-  };</span><span class="del">-}</span><span class="add">+function main$lambda() {</span><span class="add">+  println('hi');</span><span class="add">+  return Unit_instance;</span><span class="add">+}</span> function main() {
+<span class="del">-  var l = main$lambda();</span><span class="add">+  var l = main$lambda;</span>   l();
+ }
+<span class="dim">rev 6 → 7: flags changed (+ -target es2015) · main.mjs 1.4 KB → 1.2 KB</span></pre></div>
+</div>
+<p class="mock-note">Diffs work for any artifact (JS, IR dumps, DCE sets, stdout). They can compare revisions, two flag sets for the same source (<code>:diff --flags es5 es6</code>) or two compilers (<code>:diff --compiler=2.2.20</code>, see §11.8). The diff content is illustrative.</p>
+
+<h3 id="ui-headless">11.7 Headless / agent mode</h3>
+<div class="two-col-term">
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh</span></div>
+  <div class="screen"><pre><span class="ok-t">$</span> klab js -e 'fun main(){ val l = {}; l() }' \
+    --per-module --es6 --emit js:main,dce --json
+<span class="dim">{</span>
+  <span class="acc-t">"status"</span>: <span class="s">"ok"</span>,
+  <span class="acc-t">"compiler"</span>: { <span class="acc-t">"id"</span>: <span class="s">"dist:kotlin-alpha@5c1e"</span>, <span class="acc-t">"version"</span>: <span class="s">"2.5.255-SNAPSHOT"</span>,
+                <span class="acc-t">"source"</span>: <span class="s">"~/Work/kotlin/kotlin-alpha/dist/kotlinc"</span>, <span class="acc-t">"outdated"</span>: <span class="k">false</span> },
+  <span class="acc-t">"compilerArgs"</span>: { <span class="acc-t">"klib"</span>: [<span class="dim">…</span>], <span class="acc-t">"link"</span>: [<span class="dim">…</span>] },
+  <span class="acc-t">"diagnostics"</span>: [],
+  <span class="acc-t">"run"</span>: { <span class="acc-t">"exitCode"</span>: <span class="n">0</span>, <span class="acc-t">"stdout"</span>: <span class="s">""</span> },
+  <span class="acc-t">"artifacts"</span>: { <span class="acc-t">"js:main"</span>: <span class="s">"…/rev-1/js/main.mjs"</span>,
+                 <span class="acc-t">"dce"</span>: <span class="s">"…/rev-1/dce.txt"</span> },
+  <span class="acc-t">"inline"</span>: { <span class="acc-t">"js:main"</span>: <span class="s">"function main$lambda() {…"</span> },
+  <span class="acc-t">"timingsMs"</span>: { <span class="acc-t">"klib"</span>: <span class="n">142</span>, <span class="acc-t">"link"</span>: <span class="n">388</span>, <span class="acc-t">"run"</span>: <span class="n">61</span> }
+<span class="dim">}</span></pre></div>
+</div>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh — plain watch mode</span></div>
+  <div class="screen"><pre><span class="ok-t">$</span> klab js lambda.kt --watch --plain
+<span class="dim">compiler: dist:kotlin-alpha 2.5.255-SNAPSHOT (warm)</span>
+<span class="ok-t">✔</span> rev 1  530 ms  out: hi
+<span class="ok-t">✔</span> rev 2  410 ms  out: hi\n3
+<span class="err-t">✖</span> rev 3  main.kt:5:9: error: Unresolved reference 'sun'.
+<span class="ok-t">✔</span> rev 4  402 ms  out: hi\n3
+<span class="dim">klab&gt;</span> :diff 2 4 js/main.mjs
+<span class="dim">(no changes)</span>
+<span class="dim">klab&gt;</span> <span class="cur"> </span></pre></div>
+</div>
+</div>
+<p class="mock-note">Errors are printed as <code>file:line:col: message</code>, so any editor's error list or an IDE "External Tool" can parse them. The JSON schema is versioned (<code>"schema": 1</code>) so agents can rely on it. With <code>--compare</code>, the JSON has one result per compiler plus a <code>"diff"</code> object.</p>
+
+<h3 id="ui-compare">11.8 Compiler comparison: local branch vs release (use case U7)</h3>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab js --compare=local,2.2.20 --per-module --es6 lambda.kt</span></div>
+  <div class="tui three" style="height: 400px;">
+    <div class="pane focus" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">artifacts</span></div>
+      <div class="pb"><div class="tree">
+        <div class="dim">rev 7 · 2 compilers</div>
+        <div>▾ js/</div>
+        <div class="sel">    main.mjs <span class="warn-t">Δ 6</span></div>
+        <div>    kotlin-kotlin-stdlib.mjs <span class="warn-t">Δ 412</span></div>
+        <div>    main.mjs.map <span class="warn-t">Δ</span></div>
+        <div>▾ ir/ <span class="dim">(after phase)</span></div>
+        <div>    <span class="warn-t">●</span> CallableReference…</div>
+        <div>    <span class="dim">○</span> LocalDeclarations…</div>
+        <div>▾ dce</div>
+        <div>    kept <span class="ok-t">214</span> vs <span class="dim">229</span></div>
+        <div>▾ out</div>
+        <div>    <span class="ok-t">= identical</span></div>
+      </div></div>
+    </div>
+    <div class="pane" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">release:2.2.20 · main.mjs</span><span class="right">1.4 KB</span></div>
+      <div class="pb"><pre><span class="k">function</span> <span class="f">main$lambda</span>() {
+<span class="del">  <span class="k">return</span> <span class="k">function</span> () {</span><span class="del">    println(<span class="s">'hi'</span>);</span><span class="del">    <span class="k">return</span> Unit_instance;</span><span class="del">  };</span>}
+<span class="k">function</span> <span class="f">main</span>() {
+<span class="del">  <span class="k">var</span> l = main$lambda();</span>  l();
+}</pre></div>
+    </div>
+    <div class="pane" style="grid-row: 1 / 3;">
+      <div class="ph"><span class="title">dist:kotlin-alpha@5c1e · main.mjs</span><span class="right">1.2 KB</span></div>
+      <div class="pb"><pre><span class="k">function</span> <span class="f">main$lambda</span>() {
+<span class="add">  println(<span class="s">'hi'</span>);</span><span class="add">  <span class="k">return</span> Unit_instance;</span>}
+<span class="k">function</span> <span class="f">main</span>() {
+<span class="add">  <span class="k">var</span> l = main$lambda;</span>  l();
+}</pre></div>
+    </div>
+    <div class="diagbar"><span class="ok-t">✔ release:2.2.20</span> 1.9 s <span class="dim">·</span> <span class="ok-t">✔ local</span> 0.5 s <span class="dim">·</span> stdout identical <span class="dim">·</span> <span class="warn-t">flag differences:</span> <span class="dim">-Xfoo unknown to 2.2.20 (ignored)</span></div>
+    <div class="statusbar"><span class="mode">COMPARE</span><span>main.mjs</span><span class="grow"></span></div>
+    <div class="keys"><span><b>^N</b>Next change</span><span><b>^P</b>Prev change</span><span><b>^O</b>Swap sides</span><span><b>M-I</b>IR phase diff</span><span><b>^T</b>Command (:compiler …)</span><span><b>Esc</b>Back to editor</span></div>
+  </div>
+</div>
+<p class="mock-note">Both compilers get the same snippet and the same klab flags; passthrough flags unknown to one of them are reported per side. The tree marks which artifacts and IR phases differ, so "what did my branch change compared to the release?" becomes one command instead of a box test plus a manual diff. The content is illustrative.</p>
+
+<!-- ============================================================ -->
+<h2 id="intel">12. Language intelligence</h2>
+<p>Everything goes through one <b>virtual-file mapping layer</b> (a snippet offset ⇄ (module, file, line, col)). Directive lines are the boundaries, so the mapping is a cheap offset table that can be rebuilt on every keystroke.</p>
+<table>
+  <tr><th>Option</th><th>Kotlin/JS accuracy</th><th>Effort</th><th>Verdict</th></tr>
+  <tr><td><b>C. Syntactic</b>: tree-sitter-kotlin, identifiers in scope, directives, flags, phases</td><td><span class="pill err">no types</span></td><td>Low</td><td><span class="pill ok">Day one</span></td></tr>
+  <tr><td><b>A. Analysis API in the worker</b>: <code>analysis-api-standalone</code> at exactly the compiler's version, taken from <code>~/.m2</code> after <code>./gradlew install</code> (or from the dev repo), never from <code>build/</code> folders; one JS-platform source module per <code>// MODULE:</code>, depending on the stdlib-js klib</td><td><span class="pill ok">real JS platform, your build</span></td><td>High</td><td><span class="pill acc">Long-term target</span></td></tr>
+  <tr><td><b>B. JetBrains Kotlin LSP</b>: klab as an LSP client over the materialized files</td><td><span class="pill warn">JVM-centric today</span></td><td>Low–medium</td><td><span class="pill warn">Optional stopgap</span></td></tr>
+</table>
+<h4>Why A matters for a compiler engineer</h4>
+<p>If your branch changes resolution or diagnostics, completion and red code in klab change with it, because they come from the same build you're testing. That's impossible with any IDE plugin bundled with a released compiler.</p>
+<h4>Worker-side sketch (A)</h4>
+<pre><code>// klab-worker, loaded reflectively; names are illustrative
+val session = buildStandaloneAnalysisAPISession {
+    buildKtModuleProvider {
+        platform = JsPlatforms.defaultJsPlatform
+        val stdlib = addModule(buildKtLibraryModule { addBinaryRoot(stdlibKlib); libraryName = "stdlib-js" })
+        val lib  = addModule(buildKtSourceModule { moduleName = "lib";  addSourceRoot(src("lib"));  addRegularDependency(stdlib) })
+        addModule(buildKtSourceModule { moduleName = "main"; addSourceRoot(src("main")); addRegularDependency(lib); addRegularDependency(stdlib) })
+    }
+}
+// complete(file, offset): scope symbols at caret + members of receiver type (analyze(ktFile) { … })</code></pre>
+<div class="callout warn">The standalone Analysis API is internal and changes often. That's acceptable only because klab loads it at <b>exactly the same version</b> as the compiler (for a local build, the matching <code>install</code> publication, if the repo publishes it there; check this in the spike). Keep the protocol to Rust tiny (<code>complete</code>, <code>diagnostics</code>, <code>hover</code>) so the churn stays inside the worker. For release compilers there's no matching stable artifact, so completion falls back to syntactic (C), or to dev-repo Analysis API artifacts of exactly the same version where they exist.</div>
+<h4><code>klab lsp</code></h4>
+<p>The same mapping layer plus intelligence, exposed as an LSP server over snippet files. External editors with LSP support (VS Code, Zed, Helix, …) then get correct multi-module completion too. This is the escape hatch for anyone who prefers their own editor.</p>
+
+<!-- ============================================================ -->
+<h2 id="agent">13. Agent / non-interactive mode</h2>
+<ul>
+  <li><b>Same engine, no TTY:</b> <code>--json</code> implies no TUI and no colours, and the exit code reflects the compile and run result (<code>0</code> ok, <code>1</code> compile error, <code>2</code> runtime failure or <code>box() != "OK"</code>, <code>3</code> klab or environment error).</li>
+  <li><b>Inputs:</b> a file, <code>-e</code> or stdin (<code>klab js - --json &lt; snippet.kt</code>).</li>
+  <li><b><code>--emit</code></b> selects which artifacts are inlined in the JSON (agents have limited context), for example <code>js:main</code>, <code>ir:after=Phase:file=main.kt</code>, <code>dce:why=foo</code>.</li>
+  <li><b>Daemon:</b> <code>klab daemon start</code> keeps the worker warm, so agent calls take about 0.5 s instead of 5 s.</li>
+  <li><b>Safety:</b> never builds the compiler; reports <code>"outdated": true</code> when <code>dist</code> changed after the daemon's snapshot, and <code>--refresh</code> picks it up. Runs Node with a timeout (default 10 s).</li>
+  <li><b>Pinned compilers:</b> <code>--compiler=2.2.20</code> makes agent runs reproducible on any machine, even without the monorepo; <code>--offline</code> forbids downloads and fails if the compiler isn't cached.</li>
+  <li><b>Docs for agents:</b> <code>klab --help-agent</code> prints a compact, prompt-friendly description of the commands and the JSON schema.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="arch">14. Architecture</h2>
+<div class="arch">
+  <div class="box rust"><h4>klab (Rust)</h4>
+    <ul>
+      <li><b>providers</b>: <code>DistReader</code> (dist, path, release ZIP) and <code>MavenReader</code> (m2, dev); snapshots, fingerprints, manual refresh; 2.0+ version gate</li>
+      <li><b>project</b>: directive parser, VirtualProject, position map</li>
+      <li><b>engine</b>: revisions, flag mapping, pipeline, artifact index</li>
+      <li><b>views</b>: JS / IR / DCE / MAP / OUT / diff models</li>
+      <li><b>tui</b>: ratatui app, modeless nano-like editor, shortcut bar, command bar</li>
+      <li><b>cli</b>: clap, <code>--json</code>, <code>--plain</code></li>
+      <li><b>lsp</b> (later): <code>klab lsp</code></li>
+    </ul>
+  </div>
+  <div class="box jvm"><h4>klab-worker (JVM)</h4>
+    <ul>
+      <li>Starts with only its own tiny jar (no compiler dependency)</li>
+      <li><code>URLClassLoader</code> over the resolved compiler classpath (a snapshot of <code>dist</code> / <code>~/.m2</code>, or a download)</li>
+      <li><code>K2JSCompiler().exec(collector, services, args)</code> via reflection</li>
+      <li>Captures diagnostics and stdout (DCE report)</li>
+      <li>Optional Analysis API session</li>
+      <li>No hot reload: one compiler per process; refresh restarts the process</li>
+    </ul>
+  </div>
+  <div class="box njs"><h4>Node.js</h4>
+    <ul>
+      <li><code>node --enable-source-maps</code></li>
+      <li>Runs <code>main</code> or the harness for <code>box()</code></li>
+      <li>Timeout and output limits</li>
+      <li>Later: d8 or browser runners</li>
+    </ul>
+  </div>
+</div>
+<p class="legend meta">Process boundaries: Rust ⇄ worker over JSON-RPC on stdio (one worker per <code>CompilerId</code>, plus one per analysis session if needed); Rust ⇄ Node as a child process per run.</p>
+<h3>Rust crate layout (cargo workspace)</h3>
+<pre><code>klab/
+├─ crates/
+│  ├─ klab-cli/        # main binary, clap, json/plain output
+│  ├─ klab-core/       # project model, directives, flags.toml, revisions, pipeline
+│  ├─ klab-providers/  # DistReader, MavenReader, downloads, snapshots, version gate
+│  ├─ klab-worker-client/  # spawn, JSON-RPC, restart on refresh
+│  ├─ klab-views/      # DCE graph parser, IR dump splitter, source map index, diffs
+│  ├─ klab-tui/        # ratatui app
+│  └─ klab-lsp/        # later
+└─ worker/             # Kotlin/Java, built to klab-worker.jar (embedded via include_bytes!)</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="worker">15. Worker protocol (JSON-RPC 2.0 over stdio)</h2>
+<pre><code>→ {"id":1,"method":"load","params":{"classpath":[…],"compilerId":"dist:kotlin-alpha@5c1e…"}}
+← {"id":1,"result":{"compilerVersion":"2.4.255-SNAPSHOT","phases":[…]}}
+
+→ {"id":2,"method":"compile","params":{"args":["-Xir-produce-klib-dir", …], "cwd":"…/rev-7"}}
+← {"id":2,"result":{"exitCode":"OK","diagnostics":[{"severity":"ERROR","file":"…/main.kt","line":3,"col":13,"message":"…"}],
+                     "stdout":"…","timeMs":142}}
+
+→ {"id":3,"method":"complete","params":{"module":"main","file":"main.kt","offset":118}}
+← {"id":3,"result":{"items":[{"label":"greet()","kind":"function","detail":"String"}]}}
+
+← {"method":"log","params":{"level":"warn","message":"Flag is not supported by this version of the compiler: -Xfoo"}}</code></pre>
+<ul>
+  <li>The worker JAR is compiled against <b>nothing</b> from the compiler (only reflection), so one worker binary works with every <code>dist</code> or <code>install</code> output and every supported (2.0+) release. <code>load</code> is called once per process; a refresh starts a new process. It targets Java 11 bytecode, so it runs on whatever JDK the compiler needs.</li>
+  <li>The compiler prints to <code>System.out</code> in some paths, for example the DCE reachability info. The worker redirects <code>System.out</code> per request and keeps a separate channel for the protocol (for example fd 3, or a socket), so the two never mix.</li>
+  <li>Compiles run one at a time per worker. A newer edit cancels the pending request (by debounce in Rust; the worker can't safely interrupt the compiler mid-phase, so stale results are simply discarded).</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="stack">16. Tech stack</h2>
+<table>
+  <tr><th>Concern</th><th>Choice</th><th>Notes</th></tr>
+  <tr><td>CLI parsing</td><td><code>clap</code> (derive)</td><td><code>#[arg(last = true)]</code> for <code>--</code> passthrough</td></tr>
+  <tr><td>Async runtime</td><td><code>tokio</code></td><td>Worker I/O, debounce, Node processes, snippet watching</td></tr>
+  <tr><td>TUI</td><td><code>ratatui</code> + <code>crossterm</code></td><td>Panes, tabs, popups</td></tr>
+  <tr><td>Editor widget</td><td><code>tui-textarea</code> (default, non-modal key bindings) or a custom one on <code>ropey</code></td><td>Modeless and nano-like. A custom one gives better Rust practice and full control over completion and highlighting.</td></tr>
+  <tr><td>Highlighting / parsing</td><td><code>tree-sitter</code> + <code>tree-sitter-kotlin</code>, <code>tree-sitter-javascript</code></td><td>Incremental; JS pane highlighting too</td></tr>
+  <tr><td>File watching</td><td><code>notify</code> (+ <code>notify-debouncer-full</code>)</td><td><code>--watch</code> on the snippet file only (the compiler is never watched)</td></tr>
+  <tr><td>Source maps</td><td><code>sourcemap</code></td><td>Caret linking, MAP tab</td></tr>
+  <tr><td>Diffs</td><td><code>similar</code></td><td>Revision, phase and flag diffs</td></tr>
+  <tr><td>Serialization</td><td><code>serde</code>, <code>serde_json</code>, <code>toml</code></td><td>Protocol, config, <code>result.json</code></td></tr>
+  <tr><td>Shell-like splitting</td><td><code>shell-words</code></td><td><code>:args</code>, <code>KLAB_ARGS</code></td></tr>
+  <tr><td>Fuzzy search</td><td><code>nucleo</code> or <code>fuzzy-matcher</code></td><td>Phase picker, artifact picker</td></tr>
+  <tr><td>LSP</td><td><code>lsp-types</code> + <code>tower-lsp</code> / <code>async-lsp</code></td><td>Later</td></tr>
+  <tr><td>Paths</td><td><code>directories</code></td><td>XDG-style config and cache</td></tr>
+  <tr><td>Compiler downloads</td><td><code>reqwest</code> + <code>zip</code> + <code>sha2</code> + <code>indicatif</code></td><td>Release ZIPs, checksums, progress bar; <code>coursier</code> as a stopgap for dev builds</td></tr>
+  <tr><td>Versions</td><td>Small custom parser (handles <code>-dev-</code>, <code>-SNAPSHOT</code>, <code>-Beta</code>)</td><td>2.0+ gate, per-version <code>flags.toml</code> overrides</td></tr>
+  <tr><td>Worker</td><td>Kotlin/JVM (or plain Java)</td><td>about 150–250 lines; built by the klab repo, not the Kotlin repo</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="alternatives">17. Alternatives considered</h2>
+<table>
+  <tr><th>Alternative</th><th>Pros</th><th>Cons</th><th>Decision</th></tr>
+  <tr><td>Gradle init script (<code>-I</code>) that prints the <code>cli-js</code> classpath, so klab runs from class outputs</td><td>No <code>dist</code> packaging step</td><td>Couples klab to module paths, task names and the configuration cache; klab drives Gradle; not portable</td><td>No; rejected</td></tr>
+  <tr><td>Read <code>build/</code> or IntelliJ <code>out/</code> folders directly</td><td>Fastest feedback</td><td>Undocumented layout, same coupling as above</td><td>No</td></tr>
+  <tr><td><b>Require <code>dist</code> / <code>install</code> output</b></td><td>Standard artifacts; same code path as releases; portable</td><td><code>dist</code> repacks <code>kotlin-compiler.jar</code> after each change</td><td><b>Yes</b> (§5)</td></tr>
+  <tr><td>Hot reload of the compiler (file watcher)</td><td>No manual step</td><td>Debounce on half-written JARs, classloader leaks, surprises mid-session</td><td>No; manual refresh (<kbd>Ctrl</kbd>+<kbd>R</kbd>)</td></tr>
+  <tr><td>Local builds only</td><td>Fewer moving parts</td><td>No "was it already like this in the release?"; useless without the monorepo</td><td>No; providers (§6)</td></tr>
+  <tr><td>Support pre-2.0 / the legacy JS backend</td><td>Wider history</td><td>Two backends, K1 branches, different flags and stdlib format</td><td>No; 2.0+ only, <code>--force</code> escape hatch</td></tr>
+  <tr><td>Run through box-test infrastructure</td><td>Exact test semantics</td><td>Gradle configuration on every run (tens of seconds)</td><td>No; <code>export-box</code> instead</td></tr>
+  <tr><td>Everything in Kotlin (one JVM process)</td><td>No IPC, compiler in-process</td><td>Doesn't meet the "practise Rust" goal; JVM TUIs are weaker</td><td>No (valid if speed of delivery wins)</td></tr>
+  <tr><td>GraalVM native image of the compiler</td><td>Instant start</td><td>Reflection-heavy, churns with every build</td><td>No</td></tr>
+  <tr><td>Append-only REPL cells</td><td>Familiar</td><td>Can't edit earlier code; doesn't match whole-program compilation</td><td>No; document plus revisions</td></tr>
+  <tr><td>External <code>$EDITOR</code> only</td><td>Your own editor</td><td>Doesn't understand virtual files and modules</td><td>Escape hatch (<code>:edit</code>), plus <code>klab lsp</code></td></tr>
+  <tr><td>Modal built-in editor</td><td>Fewer keystrokes for power users</td><td>Learning curve, hidden modes, key conflicts (e.g. <kbd>Ctrl</kbd>+<kbd>R</kbd>)</td><td>No; modeless nano-like editor</td></tr>
+  <tr><td>Web UI (local server + browser)</td><td>Rich rendering (Monaco)</td><td>Leaves the terminal; another stack</td><td>Possible future frontend on the same engine</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="prior">18. Prior art</h2>
+<table>
+  <tr><th>Tool</th><th>Local compiler build</th><th>Released versions</th><th>Kotlin/JS output</th><th>IR / DCE</th><th>Agent-friendly</th></tr>
+  <tr><td>play.kotlinlang.org / kotlin-compiler-server</td><td>✖</td><td>✔ (a few)</td><td>✔ (JS)</td><td>✖</td><td>~</td></tr>
+  <tr><td>Compiler Explorer (godbolt)</td><td>✖ (self-hosting possible)</td><td>✔</td><td>~</td><td>✖</td><td>~</td></tr>
+  <tr><td>Kotlin REPL / scripting / ki shell</td><td>~</td><td>✔</td><td>✖ (JVM)</td><td>✖</td><td>✖</td></tr>
+  <tr><td>Box tests + IDE devkit plugin</td><td>✔</td><td>✖</td><td>✔</td><td>~ (via test directives)</td><td>~ (slow)</td></tr>
+  <tr><td><b>klab</b></td><td>✔</td><td>✔ (2.0+, side by side)</td><td>✔</td><td>✔</td><td>✔</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="risks">19. Risks &amp; mitigations</h2>
+<table>
+  <tr><th>Risk</th><th>Impact</th><th>Mitigation</th></tr>
+  <tr><td>CLI flags and phase names change</td><td>Features silently stop working</td><td><code>flags.toml</code>, runtime discovery (<code>-Xlist-phases</code>, <code>-X</code> help), passthrough, prominent unknown-flag warnings</td></tr>
+  <tr><td>Linking moves out of the "compile" operation (in the Build Tools API, <code>-Xir-produce-js</code> and <code>-Xinclude</code> are restricted for compile operations starting with 2.6.0)</td><td>Step 2 breaks on future versions</td><td>Put the link step behind one <code>Linker</code> trait in Rust and one method in the worker; switch to a dedicated entry point when it appears</td></tr>
+  <tr><td>Forgot to run <code>dist</code> after a change</td><td>Testing an old compiler</td><td>"Outdated" hint when <code>dist</code> differs from the snapshot; compiler id, version and <code>build.txt</code> shown in the status bar and the JSON. klab can't know about sources you haven't built, by design</td></tr>
+  <tr><td><code>dist</code> is slower than compiling only <code>cli-js</code></td><td>Longer compiler edit → try loop</td><td>Measure in the spike; use <code>install</code> if faster; the snippet loop itself stays warm</td></tr>
+  <tr><td><code>dist</code> rewrites JARs while the daemon runs</td><td>Crashes mid-compile</td><td>Load from a hard-linked or copied snapshot, never from <code>dist/</code> directly</td></tr>
+  <tr><td>Stdlib klib out of sync with the compiler</td><td>Klib ABI errors</td><td>Always take both from the same <code>dist</code> / <code>install</code> output, in the same snapshot</td></tr>
+  <tr><td>Analysis API churn</td><td>Completion breaks</td><td>Fall back to syntactic completion automatically; keep the protocol tiny</td></tr>
+  <tr><td>IR dumps are huge</td><td>Disk and slowness</td><td>Dump only the requested phases by default; "all phases" is opt-in; garbage-collect old revisions (keep the last N)</td></tr>
+  <tr><td>Compiler writes to <code>System.out</code></td><td>Corrupts the protocol</td><td>A separate protocol channel; per-request stdout capture</td></tr>
+  <tr><td>Memory: one warm worker per compiler, plus analysis</td><td>2–4 GB RAM (more in comparison mode)</td><td>Shut down idle workers; <code>klab daemon status</code></td></tr>
+  <tr><td>Flags differ between the two sides of a comparison</td><td>Misleading diffs</td><td>Resolve flags per compiler version; report flags unknown to one side next to the diff</td></tr>
+  <tr><td>Dev builds aren't available as ZIPs</td><td>Harder downloads</td><td>Start with release ZIPs; <code>coursier</code> as a stopgap; a minimal POM resolver later</td></tr>
+  <tr><td>Newer compilers require a newer JDK</td><td>Worker fails to start</td><td><code>min_java</code> per resolved compiler; pick <code>JAVA_HOME</code> from <code>klab.toml</code> or <code>/usr/libexec/java_home</code></td></tr>
+  <tr><td>Someone points klab at a pre-2.0 compiler</td><td>Broken pipeline</td><td>Explicit version gate with a clear error; <code>--force</code> to bypass</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="roadmap">20. Roadmap</h2>
+<div class="roadmap">
+  <div class="step" data-n="0"><b>Spike (1–2 evenings)</b><span class="meta">By hand: run <code>K2JSCompiler</code> twice (klib, then link) from <code>dist/kotlinc/lib</code> with a shell script, run the result with Node, and time an incremental <code>./gradlew dist</code> vs <code>install</code>. This confirms every assumption in this report.</span></div>
+  <div class="step" data-n="1"><b><code>DistReader</code></b><span class="meta"><code>--compiler=local</code> / <code>dist:</code> / <code>path:</code>, checkout auto-detection, the "no dist" error, version from <code>build.txt</code>.</span></div>
+  <div class="step" data-n="2"><b><code>klab js FILE --json</code> (cold JVM)</b><span class="meta">Directive parser (FILE, MODULE, KLAB_ARGS), materialization, two-step pipeline, Node run, <code>result.json</code>, <code>--</code> passthrough. Agents can use it from this point.</span></div>
+  <div class="step" data-n="3"><b>Release provider + version gate</b><span class="meta">Download the GitHub release ZIP, compiler cache, <code>klab compilers</code>, 2.0+ check. An hour or two of work, and klab becomes testable without a local build.</span></div>
+  <div class="step" data-n="4"><b>Warm worker + <code>--watch --plain</code></b><span class="meta">JSON-RPC worker, one per <code>CompilerId</code>; snapshot cache, manual refresh (<kbd>Ctrl</kbd>+<kbd>R</kbd>, <code>:refresh</code>) and the "outdated" hint; revisions, <code>:diff</code>, <code>:cmd</code>, <code>:args</code>. Daemon for agents.</span></div>
+  <div class="step" data-n="5"><b>TUI v0</b><span class="meta">Editor widget, JS / OUT / FILES tabs, diagnostics bar, debounced compile, syntactic completion for directives, flags and phases.</span></div>
+  <div class="step" data-n="6"><b>Inspection tabs</b><span class="meta">IR explorer (changed-phase markers, before/after diff), DCE explorer (why, Δ), source-map caret linking.</span></div>
+  <div class="step" data-n="7"><b>Comparison mode</b><span class="meta"><code>--compare</code> and <code>:diff --compiler</code>, reusing the revision diff views; <code>MavenReader</code> for <code>m2:</code> and <code>dev:</code>.</span></div>
+  <div class="step" data-n="8"><b>Analysis API intelligence</b><span class="meta">Live diagnostics and completion through the worker, multi-module aware (local compilers; syntactic fallback for releases).</span></div>
+  <div class="step" data-n="9"><b>Ecosystem</b><span class="meta"><code>klab lsp</code>, <code>export-box</code>, Wasm, maybe a web frontend.</span></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="open">21. Open questions</h2>
+<ul>
+  <li>Is there (or will there be) a stable linking entry point for Kotlin/JS that klab should target instead of <code>-Xir-produce-js</code>?</li>
+  <li>How much of the DCE reachability output format is stable enough to parse? Possibly a small structured-output flag would be worth proposing upstream later. That would be an optional repo change, not a requirement.</li>
+  <li>Which box-test directives matter most beyond FILE, MODULE and LANGUAGE (for example <code>IGNORE_BACKEND</code>, <code>JS_MODULE_KIND</code>, <code>EXPECTED_REACHABLE_NODES</code>)?</li>
+  <li>Should klab also support Wasm (<code>K2JSCompiler</code> covers Wasm too)? The architecture allows it: <code>klab wasm</code> with a different runner.</li>
+  <li>Editor widget: adopt <code>tui-textarea</code> or write a minimal modeless one on <code>ropey</code>? The second gives better Rust practice; the first is faster.</li>
+  <li>Which release range should klab's own CI test against: every 2.x minor, or only the latest two plus the local snapshot?</li>
+  <li>Dev builds: is <code>coursier</code> acceptable as an optional external dependency, or should klab resolve POMs itself from day one?</li>
+</ul>
+<p class="meta" style="margin-top:40px">Generated 2026-10-08, updated with compiler providers, the 2.0+ scope, the nano-like editor, the "standard artifacts only" model (<code>dist</code> / <code>install</code> required) and manual refresh · klab research report · numbers marked as estimates and code samples marked as illustrative must be validated in the spike (roadmap step 0).</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll('.pane').forEach(function (pane) {
+    var tabs = pane.querySelectorAll('.ph .tab[data-v]');
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        tabs.forEach(function (t) { t.classList.toggle('on', t === tab); });
+        pane.querySelectorAll('.pb .view').forEach(function (v) {
+          v.classList.toggle('on', v.getAttribute('data-v') === tab.getAttribute('data-v'));
+        });
+      });
+    });
+  });
+</script>
+</body>
+</html>
