@@ -5,25 +5,25 @@ The design lives in `docs/klab-research.md` (Markdown version of `docs/klab-rese
 
 ## Repository layout
 
-This `.junie/` folder is shared. `klab-cli/.junie` and `klab-daemon/.junie` are symlinks to it.
-The Junie project root can be the **repo root**, **`klab-cli/`** or **`klab-daemon/`**, depending on where
+This `.junie/` folder is shared. `klab-app/.junie` and `klab-daemon/.junie` are symlinks to it.
+The Junie project root can be the **repo root**, **`klab-app/`** or **`klab-daemon/`**, depending on where
 Junie or the IDE was opened. Check which one you're in before using relative paths.
 
 | Path | What | IDE |
 |---|---|---|
-| `klab-cli/` | Rust CLI/TUI, binary `klab` (Cargo) | RustRover |
+| `klab-app/` | Rust app, binary `klab` (Cargo) | RustRover |
 | `klab-daemon/` | Kotlin/JVM worker daemon (Gradle, JDK 21) | IntelliJ IDEA |
 | `docs/` | Shared design docs | — |
 
-From a subproject root, the other side is at `../klab-cli`, `../klab-daemon` or `../docs`. These paths are
+From a subproject root, the other side is at `../klab-app`, `../klab-daemon` or `../docs`. These paths are
 not indexed there, so use the repo root for tasks that touch both sides (e.g. the worker protocol).
 
-## Rust CLI (`klab-cli/`)
+## Rust app (`klab-app/`)
 
-The repo root has a virtual Cargo workspace (`Cargo.toml`, members: `klab-cli`). `target/` and `Cargo.lock`
-live at the repo root, not in `klab-cli/`.
+The repo root has a virtual Cargo workspace (`Cargo.toml`, members: `klab-app`). `target/` and `Cargo.lock`
+live at the repo root, not in `klab-app/`.
 
-Run these from `klab-cli/` (or from the repo root with `-p klab`, e.g. `cargo test -p klab`):
+Run these from `klab-app/` (or from the repo root with `-p klab`, e.g. `cargo test -p klab`):
 - Build: `cargo build`
 - Test: `cargo test`
 - Lint/format: `cargo clippy --all-targets` and `cargo fmt`
