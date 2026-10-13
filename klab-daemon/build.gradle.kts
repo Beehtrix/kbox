@@ -69,6 +69,15 @@ kotlin {
 
 application {
     mainClass = "dev.klab.daemon.MainKt"
+    // Required to get rid of JNA usage warnings on JVM 24+
+    // See:
+    // - JEP 471: Deprecate the Memory-Access Methods in sun.misc.Unsafe for Removal
+    // - JEP 472: Prepare to Restrict the Use of JNI
+    // - JEP 454: Foreign Function & Memory API
+    applicationDefaultJvmArgs = listOf(
+        "--enable-native-access=ALL-UNNAMED",
+        "--sun-misc-unsafe-memory-access=allow"
+    )
 }
 
 tasks.test {
