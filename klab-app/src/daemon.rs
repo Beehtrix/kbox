@@ -37,12 +37,14 @@ impl std::fmt::Display for DaemonError {
             }
             DaemonError::TimeoutWaitingForPort { port, timeout } => {
                 let log_path = resolve_log_path();
+                let log_tail = read_log_tail(&log_path);
                 write!(
                     f,
-                    "Timed out after {:?} waiting for klab-daemon to start on port {} (check log at {})",
+                    "Timed out after {:?} waiting for klab-daemon to start on port {} (log at {}):\n{}",
                     timeout,
                     port,
-                    log_path.display()
+                    log_path.display(),
+                    log_tail
                 )
             }
             DaemonError::TransportError(err) => {
@@ -113,10 +115,12 @@ impl DaemonHandle {
             // Check if child exited prematurely
             if let Ok(Some(status)) = child.try_wait() {
                 let log_path = resolve_log_path();
+                let log_tail = read_log_tail(&log_path);
                 return Err(DaemonError::ProcessTerminated(format!(
-                    "exit code {:?} (check log at {})",
+                    "exit code {:?} (log at {}):\n{}",
                     status.code(),
-                    log_path.display()
+                    log_path.display(),
+                    log_tail
                 )));
             }
 
@@ -221,6 +225,19 @@ pub fn resolve_binary() -> Result<PathBuf, DaemonError> {
 /// Resolves the file path where daemon stdout and stderr should be written.
 fn resolve_log_path() -> PathBuf {
     paths::daemon_log_path()
+}
+
+/// Reads the last lines of the log file for diagnostic messages when startup fails.
+fn read_log_tail(log_path: &Path) -> String {
+    match std::fs::read_to_string(log_path) {
+        Ok(content) if !content.trim().is_empty() => {
+            let lines: Vec<&str> = content.lines().collect();
+            let start = lines.len().saturating_sub(25);
+            lines[start..].join("\n")
+        }
+        Ok(_) => "<log file is empty>".to_string(),
+        Err(e) => format!("<could not read log file: {}>", e),
+    }
 }
 
 /// Spawns the daemon process in the background, redirecting stdout and stderr to the log file.
