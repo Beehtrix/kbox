@@ -1,25 +1,17 @@
-use klab::daemon::DaemonManager;
+use klab::daemon::DaemonHandle;
 use klab::proto::{CompileRequest, LogsRequest};
-use std::time::Duration;
 
 #[tokio::test]
-async fn test_daemon_connect_or_spawn() {
+async fn test_daemon_spawn() {
     let test_port = 50151;
 
-    // Connect or auto-spawn daemon on custom test port
-    let mut client = DaemonManager::connect_or_spawn(Some(test_port))
+    // Spawn daemon on custom test port
+    let mut connection = DaemonHandle::spawn(Some(test_port))
         .await
-        .expect("Failed to connect or spawn daemon");
-
-    // Verify port is open
-    assert!(
-        DaemonManager::is_port_open(test_port, Duration::from_millis(100)),
-        "Daemon port {} should be actively listening",
-        test_port
-    );
+        .expect("Failed to spawn daemon");
 
     // Verify logs stream works
-    let logs_response = client.subscribe_logs(LogsRequest {}).await;
+    let logs_response = connection.client.subscribe_logs(LogsRequest {}).await;
     assert!(
         logs_response.is_ok(),
         "subscribe_logs should succeed: {:?}",
@@ -27,7 +19,8 @@ async fn test_daemon_connect_or_spawn() {
     );
 
     // Verify gRPC communication responds with expected validation error on empty request
-    let compile_response = client
+    let compile_response = connection
+        .client
         .compile(CompileRequest {
             compiler: None,
             args: vec![],

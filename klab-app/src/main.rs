@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use klab::daemon::DaemonManager;
+use klab::daemon::DaemonHandle;
 use klab::env::KLAB_DAEMON_PORT;
 use klab::proto::LogsRequest;
 
@@ -30,10 +30,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match cli.command {
         Some(Commands::DaemonStatus) => {
-            println!("Connecting to klab-daemon (probing or spawning if necessary)...");
-            let mut client = DaemonManager::connect_or_spawn(cli.port).await?;
+            println!("Spawning klab-daemon...");
+            let mut connection = DaemonHandle::spawn(cli.port).await?;
             println!("Connected to klab-daemon successfully.");
-            let response = client.subscribe_logs(LogsRequest {}).await;
+            let response = connection.client.subscribe_logs(LogsRequest {}).await;
             match response {
                 Ok(_) => println!("Daemon service is healthy and responding to gRPC calls."),
                 Err(e) => println!("Daemon connected, but request returned status: {}", e),

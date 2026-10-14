@@ -1,5 +1,6 @@
 pub mod daemon;
 pub mod env;
+pub mod paths;
 pub mod proto;
 
-pub use daemon::{DaemonError, DaemonManager};
+pub use daemon::{DaemonError, DaemonHandle};
