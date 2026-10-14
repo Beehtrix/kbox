@@ -36,7 +36,15 @@ fn build_daemon_dist() -> Result<(), Box<dyn std::error::Error>> {
     let gradlew = daemon_dir.join(gradlew_name);
 
     if gradlew.exists() {
-        let status = Command::new(&gradlew)
+        let mut cmd = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.arg("/C").arg(&gradlew);
+            c
+        } else {
+            Command::new(&gradlew)
+        };
+
+        let status = cmd
             .arg("installDist")
             .arg("--quiet")
             .current_dir(&daemon_dir)
