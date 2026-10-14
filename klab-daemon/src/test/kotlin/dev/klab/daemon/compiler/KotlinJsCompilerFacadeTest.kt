@@ -1,6 +1,5 @@
 package dev.klab.daemon.compiler
 
-import dev.klab.daemon.collectFirstStageKotlinJsArgs
 import dev.klab.daemon.createLocalSnapshotJsCompiler
 import java.io.File
 import kotlin.test.Test
@@ -25,7 +24,13 @@ class KotlinJsCompilerFacadeTest {
                 val outDir = File(tempDir, "out")
                 outDir.mkdirs()
 
-                val args = collectFirstStageKotlinJsArgs(testFile, outDir, root.jsStdlibFile)
+                val args = buildModeArguments(
+                    CompilationMode.KT_TO_JS_KLIB,
+                    listOf(testFile),
+                    outDir,
+                    root.jsStdlibFile,
+                    listOf("-ir-output-name", testFile.nameWithoutExtension)
+                )
                 val result = compiler.compile(args)
 
                 assertFalse(result.isSuccess)
@@ -63,7 +68,13 @@ class KotlinJsCompilerFacadeTest {
                 val outDir = File(tempDir, "out")
                 outDir.mkdirs()
 
-                val args = collectFirstStageKotlinJsArgs(testFile, outDir, root.jsStdlibFile)
+                val args = buildModeArguments(
+                    CompilationMode.KT_TO_JS_KLIB,
+                    listOf(testFile),
+                    outDir,
+                    root.jsStdlibFile,
+                    listOf("-ir-output-name", testFile.nameWithoutExtension)
+                )
                 val result = compiler.compile(args)
 
                 assertTrue(result.isSuccess)
@@ -90,12 +101,18 @@ class KotlinJsCompilerFacadeTest {
                 val outDir = File(tempDir, "out")
                 outDir.mkdirs()
 
-                val args = collectFirstStageKotlinJsArgs(testFile, outDir, root.jsStdlibFile)
+                val args = buildModeArguments(
+                    CompilationMode.KT_TO_JS_KLIB,
+                    listOf(testFile),
+                    outDir,
+                    root.jsStdlibFile,
+                    listOf("-ir-output-name", testFile.nameWithoutExtension)
+                )
                 val result = compiler.compile(args)
 
                 println("Diagnostics for deprecated call: ${result.diagnostics}")
                 assertTrue(result.isSuccess)
-                val warningDiag = result.diagnostics.find { it.severity.isWarning }
+                val warningDiag = result.diagnostics.find { it.severity.isWarning && it.message.contains("old") }
                 assertNotNull(warningDiag, "Expected a warning diagnostic for deprecated call")
                 assertTrue(warningDiag.message.contains("deprecated") || warningDiag.message.contains("old"))
                 assertNotNull(warningDiag.location)

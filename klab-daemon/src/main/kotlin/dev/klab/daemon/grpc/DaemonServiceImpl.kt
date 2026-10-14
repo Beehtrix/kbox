@@ -1,7 +1,9 @@
 package dev.klab.daemon.grpc
 
+import dev.klab.daemon.compiler.CompilationMode
 import dev.klab.daemon.compiler.KotlinJsCompilerFacade
 import dev.klab.daemon.compiler.KotlinMonorepoRoot
+import dev.klab.daemon.compiler.buildModeArguments
 import dev.klab.daemon.proto.CompileRequest
 import dev.klab.daemon.proto.CompileResponse
 import dev.klab.daemon.proto.DaemonServiceGrpcKt
@@ -43,11 +45,11 @@ class DaemonServiceImpl(
     }
 
     override suspend fun compile(request: CompileRequest): CompileResponse {
-        when (request.compilerCase) {
-            CompileRequest.CompilerCase.SOURCES_FOLDER -> {
-                val sourcesFolderPath = request.sourcesFolder
+        when (request.compilerVersionCase) {
+            CompileRequest.CompilerVersionCase.FROM_SOURCES -> {
+                val sourcesFolderPath = request.fromSources
                 if (sourcesFolderPath.isBlank()) {
-                    val errorMsg = "sources_folder must not be blank"
+                    val errorMsg = "from_sources must not be blank"
                     logError(errorMsg)
                     throw Status.INVALID_ARGUMENT
                         .withDescription(errorMsg)
@@ -56,14 +58,64 @@ class DaemonServiceImpl(
 
                 val sourcesDir = File(sourcesFolderPath)
                 if (!sourcesDir.exists() || !sourcesDir.isDirectory) {
-                    val errorMsg = "sources_folder does not exist or is not a directory: $sourcesFolderPath"
+                    val errorMsg = "from_sources does not exist or is not a directory: $sourcesFolderPath"
                     logError(errorMsg)
                     throw Status.INVALID_ARGUMENT
                         .withDescription(errorMsg)
                         .asRuntimeException()
                 }
 
-                logInfo("Starting compilation with sources_folder: $sourcesFolderPath, args: ${request.argsList}")
+                val mode = request.compiler.toModeOrNull()
+                if (mode == null) {
+                    val errorMsg = "compiler stage must be specified"
+                    logError(errorMsg)
+                    throw Status.INVALID_ARGUMENT
+                        .withDescription(errorMsg)
+                        .asRuntimeException()
+                }
+
+                if (request.inputsList.isEmpty()) {
+                    val errorMsg = "inputs must not be empty"
+                    logError(errorMsg)
+                    throw Status.INVALID_ARGUMENT
+                        .withDescription(errorMsg)
+                        .asRuntimeException()
+                }
+
+                if (request.outputDir.isBlank()) {
+                    val errorMsg = "output_dir must not be blank"
+                    logError(errorMsg)
+                    throw Status.INVALID_ARGUMENT
+                        .withDescription(errorMsg)
+                        .asRuntimeException()
+                }
+
+                if (mode == CompilationMode.KLIB_TO_JS && request.inputsList.size != 1) {
+                    val errorMsg = "KLIB_TO_JS requires exactly one input, got ${request.inputsList.size}"
+                    logError(errorMsg)
+                    throw Status.INVALID_ARGUMENT
+                        .withDescription(errorMsg)
+                        .asRuntimeException()
+                }
+
+                val cwdFile = if (request.cwd.isNotBlank()) File(request.cwd) else File(".")
+                fun resolveAgainstCwd(path: String): File {
+                    val f = File(path)
+                    return if (f.isAbsolute) f else File(cwdFile, path)
+                }
+
+                val inputFiles = request.inputsList.map { resolveAgainstCwd(it) }
+                for (inputFile in inputFiles) {
+                    if (!inputFile.exists()) {
+                        val errorMsg = "Input file does not exist: ${inputFile.path}"
+                        logError(errorMsg)
+                        throw Status.INVALID_ARGUMENT
+                            .withDescription(errorMsg)
+                            .asRuntimeException()
+                    }
+                }
+
+                val outputDirFile = resolveAgainstCwd(request.outputDir)
 
                 val monorepoRoot = try {
                     KotlinMonorepoRoot(sourcesDir)
@@ -87,10 +139,35 @@ class DaemonServiceImpl(
                         .asRuntimeException()
                 }
 
+                val stdlibFile = try {
+                    monorepoRoot.jsStdlibFile
+                } catch (e: Exception) {
+                    val errorMsg = "Failed to locate stdlib klib in '$sourcesFolderPath': ${e.message}"
+                    logError(errorMsg)
+                    throw Status.INVALID_ARGUMENT
+                        .withDescription(errorMsg)
+                        .withCause(e)
+                        .asRuntimeException()
+                }
+
+                if (!outputDirFile.exists()) {
+                    outputDirFile.mkdirs()
+                }
+
+                val stageArgs = buildModeArguments(
+                    mode = mode,
+                    inputs = inputFiles,
+                    outputDir = outputDirFile,
+                    stdlib = stdlibFile,
+                    extraArgs = request.argsList
+                )
+
+                logInfo("Starting compilation stage $mode with from_sources: $sourcesFolderPath, inputs: ${inputFiles.map { it.path }}, outputDir: ${outputDirFile.path}, args: $stageArgs")
+
                 val startTime = System.currentTimeMillis()
                 val result = try {
                     KotlinJsCompilerFacade(jarUrls).use { facade ->
-                        facade.compile(request.argsList)
+                        facade.compile(stageArgs)
                     }
                 } catch (e: Exception) {
                     val errorMsg = "Compilation execution failed: ${e.message}"
@@ -102,7 +179,7 @@ class DaemonServiceImpl(
                 }
                 val elapsed = System.currentTimeMillis() - startTime
 
-                logInfo("Compilation finished in ${elapsed}ms with exit code: ${result.exitCode} (${result.exitCodeValue})")
+                logInfo("Compilation stage $mode finished in ${elapsed}ms with exit code: ${result.exitCode} (${result.exitCodeValue})")
                 if (result.diagnostics.isNotEmpty()) {
                     logDebug("Diagnostics (${result.diagnostics.size}):\n" +
                         result.diagnostics.joinToString("\n") { "[${it.severity}] ${it.message}" })
@@ -117,16 +194,16 @@ class DaemonServiceImpl(
                 }
             }
 
-            CompileRequest.CompilerCase.RELEASE_VERSION -> {
-                val errorMsg = "release_version compiler is not yet supported"
+            CompileRequest.CompilerVersionCase.FROM_RELEASE -> {
+                val errorMsg = "from_release compiler is not yet supported"
                 logWarn(errorMsg)
                 throw Status.UNIMPLEMENTED
                     .withDescription(errorMsg)
                     .asRuntimeException()
             }
 
-            CompileRequest.CompilerCase.COMPILER_NOT_SET, null -> {
-                val errorMsg = "sources_folder must be specified"
+            CompileRequest.CompilerVersionCase.COMPILERVERSION_NOT_SET, null -> {
+                val errorMsg = "from_sources must be specified"
                 logError(errorMsg)
                 throw Status.INVALID_ARGUMENT
                     .withDescription(errorMsg)

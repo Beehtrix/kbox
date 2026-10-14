@@ -532,12 +532,13 @@ dev:2.3.0-dev-1234               2.3.0-dev-1234       11    95 MB   <span class=
 <div class="flow">
   <div class="node rust"><b>snippet.kt</b><small>rope buffer</small></div><span class="arrow">→</span>
   <div class="node rust"><b>Directive parser</b><small>→ VirtualProject</small></div><span class="arrow">→</span>
-  <div class="node rust"><b>Materialize</b><small>out/&lt;compiler&gt;/src/&lt;module&gt;/&lt;file&gt;.kt</small></div><span class="arrow">→</span>
-  <div class="node jvm"><b>Step 1 per module</b><small>sources → klib (topological order)</small></div><span class="arrow">→</span>
-  <div class="node jvm"><b>Step 2</b><small>klibs → JS (+ IR dumps, DCE)</small></div><span class="arrow">→</span>
+  <div class="node rust"><b>Materialize</b><small>sources/main.kt</small></div><span class="arrow">→</span>
+  <div class="node jvm"><b>Step 1: KT_TO_JS_KLIB</b><small>sources → build/klib</small></div><span class="arrow">→</span>
+  <div class="node jvm"><b>Step 2: KLIB_TO_JS</b><small>build/klib → build/js</small></div><span class="arrow">→</span>
   <div class="node node-js"><b>Node</b><small>run <code>box()</code> / <code>main()</code></small></div><span class="arrow">→</span>
   <div class="node rust"><b>Index artifacts</b><small>JS, maps, IR, DCE, stdout</small></div>
 </div>
+<p>The pipeline writes <code>sources/main.kt</code> → <code>build/klib</code> → <code>build/js</code>. If Stage 1 (<code>KT_TO_JS_KLIB</code>) fails (exit code is non-zero), Stage 2 (<code>KLIB_TO_JS</code>) is skipped.</p>
 <h3>Layout on disk</h3>
 <pre><code>~/.cache/klab/
 ├─ compilers/&lt;compiler-id&gt;/      # snapshots and downloads (§5, §6), phases.txt + xflags.txt per compiler
@@ -1390,22 +1391,58 @@ val session = buildStandaloneAnalysisAPISession {
 └─ worker/             # Kotlin/Java, built to klab-worker.jar (embedded via include_bytes!)</code></pre>
 
 <!-- ============================================================ -->
-<h2 id="worker">15. Worker protocol (JSON-RPC 2.0 over stdio)</h2>
-<pre><code>→ {"id":1,"method":"load","params":{"classpath":[…],"compilerId":"dist:kotlin-alpha@5c1e…"}}
-← {"id":1,"result":{"compilerVersion":"2.4.255-SNAPSHOT","phases":[…]}}
+<h2 id="worker">15. Worker protocol</h2>
+<pre><code>service DaemonService {
+  rpc Compile(CompileRequest) returns (CompileResponse);
+  rpc SubscribeLogs(LogsRequest) returns (stream LogMessage);
+}
 
-→ {"id":2,"method":"compile","params":{"args":["-Xir-produce-klib-dir", …], "cwd":"…/out/dist-kotlin-alpha"}}
-← {"id":2,"result":{"exitCode":"OK","diagnostics":[{"severity":"ERROR","file":"…/main.kt","line":3,"col":13,"message":"…"}],
-                     "stdout":"…","timeMs":142}}
+enum Compiler {
+  COMPILER_UNSPECIFIED = 0;
+  KT_TO_JS_KLIB = 1;  // inputs: .kt files         -&gt; output_dir: JS klib directory
+  KLIB_TO_JS    = 2;  // inputs: exactly 1 JS klib -&gt; output_dir: JS
+}
 
-→ {"id":3,"method":"complete","params":{"module":"main","file":"main.kt","offset":118}}
-← {"id":3,"result":{"items":[{"label":"greet()","kind":"function","detail":"String"}]}}
+message CompileRequest {
+  Compiler compiler = 1;
+  oneof compiler_version {
+    string from_sources = 2;
+    string from_release = 3;
+  }
+  repeated string args = 4;      // extra user flags, appended
+  string cwd = 5;
+  repeated string inputs = 6;
+  string output_dir = 7;
+}
 
-← {"method":"log","params":{"level":"warn","message":"Flag is not supported by this version of the compiler: -Xfoo"}}</code></pre>
+message CompileResponse {
+  string exit_code = 1;
+  int32 exit_code_value = 2;
+  repeated CompilerDiagnostic diagnostics = 3;
+  string stdout = 4;
+  int64 time_ms = 5;
+}</code></pre>
+<h3>Stages and flag generation</h3>
+<p>The daemon owns stage argument generation and stdlib injection:</p>
 <ul>
-  <li>The worker JAR is compiled against <b>nothing</b> from the compiler (only reflection), so one worker binary works with every <code>dist</code> or <code>install</code> output and every supported (2.0+) release. <code>load</code> is called once per process; a refresh starts a new process. It targets Java 11 bytecode, so it runs on whatever JDK the compiler needs.</li>
-  <li>The compiler prints to <code>System.out</code> in some paths, for example the DCE reachability info. The worker redirects <code>System.out</code> per request and keeps a separate channel for the protocol (for example fd 3, or a socket), so the two never mix.</li>
-  <li>Compiles run one at a time per worker. A newer edit cancels the pending request (by debounce in Rust; the worker can't safely interrupt the compiler mid-phase, so stale results are simply discarded).</li>
+  <li><code>KT_TO_JS_KLIB</code> (Stage 1): accepts one or more Kotlin source files (<code>inputs</code>), adds <code>-Xir-produce-klib-dir</code>, <code>-libraries &lt;stdlib&gt;</code>, <code>-ir-output-dir &lt;output_dir&gt;</code>, and extra user <code>args</code>.</li>
+  <li><code>KLIB_TO_JS</code> (Stage 2): accepts exactly one klib directory (<code>inputs</code>), adds <code>-Xir-produce-js</code>, <code>-Xinclude=&lt;klib&gt;</code>, <code>-libraries &lt;stdlib&gt;:&lt;klib&gt;</code>, <code>-ir-output-dir &lt;output_dir&gt;</code>, and extra user <code>args</code>.</li>
+  <li>The daemon automatically locates and injects the Kotlin/JS standard library klib (<code>kotlin-stdlib.klib</code>) from the resolved distribution.</li>
+  <li>Relative <code>inputs</code> and <code>output_dir</code> paths are resolved against <code>cwd</code>. The daemon creates <code>output_dir</code> if it does not exist.</li>
+</ul>
+<h3>Validation</h3>
+<p>The daemon validates requests in order (returning <code>INVALID_ARGUMENT</code> on error):</p>
+<ul>
+  <li>Compiler version (<code>from_sources</code> must be specified and exist; <code>from_release</code> returns <code>UNIMPLEMENTED</code>).</li>
+  <li>Compiler stage (<code>COMPILER_UNSPECIFIED</code> is rejected).</li>
+  <li>Non-empty <code>inputs</code> and non-blank <code>output_dir</code>.</li>
+  <li>Existence of all input files/directories.</li>
+  <li><code>KLIB_TO_JS</code> having exactly one input.</li>
+  <li>Distribution and classpath resolution.</li>
+</ul>
+<ul>
+  <li>The worker loads the compiler reflectively in its own <code>URLClassLoader</code>, so one worker daemon works with any distribution.</li>
+  <li>Compiles run per request with stdout/stderr and diagnostic capturing.</li>
 </ul>
 
 <!-- ============================================================ -->

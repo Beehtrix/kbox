@@ -31,7 +31,7 @@ class DaemonServerTest {
             val stub = DaemonServiceGrpcKt.DaemonServiceCoroutineStub(channel)
             val ex = assertFailsWith<StatusException> {
                 stub.compile(compileRequest {
-                    releaseVersion = "2.1.0"
+                    fromRelease = "2.1.0"
                 })
             }
             assertEquals(io.grpc.Status.Code.UNIMPLEMENTED, ex.status.code)

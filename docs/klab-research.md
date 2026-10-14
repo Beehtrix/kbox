@@ -312,14 +312,16 @@ error: klab supports Kotlin 2.0+ (IR backend only); 1.9.24 is not supported. Use
 One compile goes through these stages:
 
 ```
-snippet.kt (rope buffer)                                   [Rust]
-  → Directive parser → VirtualProject                      [Rust]
-  → Materialize out/<compiler>/src/<module>/<file>.kt      [Rust]
-  → Step 1 per module: sources → klib (topological order)  [JVM worker]
-  → Step 2: klibs → JS (+ IR dumps, DCE)                   [JVM worker]
-  → Node: run box() / main()                               [Node.js]
-  → Index artifacts: JS, maps, IR, DCE, stdout             [Rust]
+snippet.kt (rope buffer)                                                  [Rust]
+  → Directive parser → VirtualProject                                     [Rust]
+  → Materialize sources/main.kt                                           [Rust]
+  → Step 1 (KT_TO_JS_KLIB): sources/main.kt → build/klib                  [JVM worker]
+  → Step 2 (KLIB_TO_JS): build/klib → build/js (+ IR dumps, DCE)         [JVM worker]
+  → Node: run box() / main()                                              [Node.js]
+  → Index artifacts: JS, maps, IR, DCE, stdout                            [Rust]
 ```
+
+The pipeline writes `sources/main.kt` → `build/klib` → `build/js`. If Stage 1 (`KT_TO_JS_KLIB`) does not succeed (`exit_code != 0`), Stage 2 (`KLIB_TO_JS`) is skipped.
 
 ### Layout on disk
 
@@ -902,25 +904,61 @@ klab/
 
 ## 15. Worker protocol
 
-JSON-RPC 2.0 over stdio:
+The CLI communicates with the worker daemon via gRPC (`dev.klab.daemon.DaemonService`):
 
+```protobuf
+service DaemonService {
+  rpc Compile(CompileRequest) returns (CompileResponse);
+  rpc SubscribeLogs(LogsRequest) returns (stream LogMessage);
+}
+
+enum Compiler {
+  COMPILER_UNSPECIFIED = 0;
+  KT_TO_JS_KLIB = 1;  // inputs: .kt files         -> output_dir: JS klib directory
+  KLIB_TO_JS    = 2;  // inputs: exactly 1 JS klib -> output_dir: JS
+}
+
+message CompileRequest {
+  Compiler compiler = 1;
+  oneof compiler_version {
+    string from_sources = 2;
+    string from_release = 3;
+  }
+  repeated string args = 4;      // extra user flags, appended
+  string cwd = 5;
+  repeated string inputs = 6;
+  string output_dir = 7;
+}
+
+message CompileResponse {
+  string exit_code = 1;
+  int32 exit_code_value = 2;
+  repeated CompilerDiagnostic diagnostics = 3;
+  string stdout = 4;
+  int64 time_ms = 5;
+}
 ```
-→ {"id":1,"method":"load","params":{"classpath":[…],"compilerId":"dist:kotlin-alpha@5c1e…"}}
-← {"id":1,"result":{"compilerVersion":"2.4.255-SNAPSHOT","phases":[…]}}
 
-→ {"id":2,"method":"compile","params":{"args":["-Xir-produce-klib-dir", …], "cwd":"…/out/dist-kotlin-alpha"}}
-← {"id":2,"result":{"exitCode":"OK","diagnostics":[{"severity":"ERROR","file":"…/main.kt","line":3,"col":13,"message":"…"}],
-                     "stdout":"…","timeMs":142}}
+### Stages and flag generation
+The daemon owns stage argument generation and stdlib injection:
+- `KT_TO_JS_KLIB` (Stage 1): accepts one or more Kotlin source files (`inputs`), adds `-Xir-produce-klib-dir`, `-libraries <stdlib>`, `-ir-output-dir <output_dir>`, and extra user `args`.
+- `KLIB_TO_JS` (Stage 2): accepts exactly one klib directory (`inputs`), adds `-Xir-produce-js`, `-Xinclude=<klib>`, `-libraries <stdlib>:<klib>`, `-ir-output-dir <output_dir>`, and extra user `args`.
+- The daemon automatically locates and injects the Kotlin/JS standard library klib (`kotlin-stdlib.klib`) from the resolved distribution.
+- Relative `inputs` and `output_dir` paths are resolved against `cwd`. The daemon creates `output_dir` if it does not exist.
 
-→ {"id":3,"method":"complete","params":{"module":"main","file":"main.kt","offset":118}}
-← {"id":3,"result":{"items":[{"label":"greet()","kind":"function","detail":"String"}]}}
+### Validation
+The daemon validates requests in order (returning `INVALID_ARGUMENT` on error):
+1. Compiler version (`from_sources` must be specified and point to an existing directory; `from_release` returns `UNIMPLEMENTED`).
+2. Stage and path arguments:
+   - `COMPILER_UNSPECIFIED` stage
+   - empty `inputs`
+   - blank `output_dir`
+   - any missing input file/directory
+   - `KLIB_TO_JS` with more or fewer than one input
+3. Distribution and classpath resolution.
 
-← {"method":"log","params":{"level":"warn","message":"Flag is not supported by this version of the compiler: -Xfoo"}}
-```
-
-- The worker JAR is compiled against **nothing** from the compiler (only reflection), so one worker binary works with every `dist` or `install` output and every supported (2.0+) release. `load` is called once per process; a refresh starts a new process. It targets Java 11 bytecode, so it runs on whatever JDK the compiler needs.
-- The compiler prints to `System.out` in some paths, for example the DCE reachability info. The worker redirects `System.out` per request and keeps a separate channel for the protocol (for example fd 3, or a socket), so the two never mix.
-- Compiles run one at a time per worker. A newer edit cancels the pending request (by debounce in Rust; the worker can't safely interrupt the compiler mid-phase, so stale results are simply discarded).
+- The worker loads the compiler reflectively in its own `URLClassLoader`, so one worker daemon works with any distribution.
+- Compiles run per request with stdout/stderr and diagnostic capturing.
 
 ## 16. Tech stack
 

@@ -1,7 +1,6 @@
 package dev.klab.daemon.grpc
 
-import dev.klab.daemon.collectFirstStageKotlinJsArgs
-import dev.klab.daemon.compiler.KotlinMonorepoRoot
+import dev.klab.daemon.proto.Compiler
 import dev.klab.daemon.proto.DaemonServiceGrpcKt
 import dev.klab.daemon.proto.LogLevel
 import dev.klab.daemon.proto.LogMessage
@@ -64,42 +63,153 @@ class DaemonServiceTest {
     fun testCompileReleaseVersionUnimplemented() = runBlocking {
         val ex = assertFailsWith<StatusException> {
             stub.compile(compileRequest {
-                releaseVersion = "2.1.0"
-                args.add("-Xir-produce-js")
+                fromRelease = "2.1.0"
+                compiler = Compiler.KT_TO_JS_KLIB
+                inputs.add("/tmp/test.kt")
+                outputDir = "/tmp/out"
             })
         }
         assertEquals(Status.Code.UNIMPLEMENTED, ex.status.code)
-        assertTrue(ex.status.description?.contains("release_version") == true)
+        assertTrue(ex.status.description?.contains("from_release") == true)
     }
 
     @Test
     fun testCompileUnsetCompilerOption() = runBlocking {
         val ex = assertFailsWith<StatusException> {
             stub.compile(compileRequest {
-                args.add("-Xir-produce-js")
+                compiler = Compiler.KT_TO_JS_KLIB
+                inputs.add("/tmp/test.kt")
+                outputDir = "/tmp/out"
             })
         }
         assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+        assertTrue(ex.status.description?.contains("from_sources must be specified") == true)
     }
 
     @Test
     fun testCompileBlankSourcesFolder() = runBlocking {
         val ex = assertFailsWith<StatusException> {
             stub.compile(compileRequest {
-                sourcesFolder = "   "
+                fromSources = "   "
+                compiler = Compiler.KT_TO_JS_KLIB
+                inputs.add("/tmp/test.kt")
+                outputDir = "/tmp/out"
             })
         }
         assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+        assertTrue(ex.status.description?.contains("from_sources must not be blank") == true)
     }
 
     @Test
     fun testCompileNonExistentSourcesFolder() = runBlocking {
         val ex = assertFailsWith<StatusException> {
             stub.compile(compileRequest {
-                sourcesFolder = "/non/existent/path/to/kotlin/sources"
+                fromSources = "/non/existent/path/to/kotlin/sources"
+                compiler = Compiler.KT_TO_JS_KLIB
+                inputs.add("/tmp/test.kt")
+                outputDir = "/tmp/out"
             })
         }
         assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+        assertTrue(ex.status.description?.contains("from_sources does not exist") == true)
+    }
+
+    @Test
+    fun testCompileUnspecifiedStage() = runBlocking {
+        val tempDir = kotlin.io.path.createTempDirectory("klab-test-unspecified-stage").toFile()
+        try {
+            val testFile = File(tempDir, "test.kt").apply { writeText("fun test() {}") }
+            val ex = assertFailsWith<StatusException> {
+                stub.compile(compileRequest {
+                    fromSources = tempDir.absolutePath
+                    compiler = Compiler.COMPILER_UNSPECIFIED
+                    inputs.add(testFile.absolutePath)
+                    outputDir = File(tempDir, "out").absolutePath
+                })
+            }
+            assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+            assertTrue(ex.status.description?.contains("compiler stage must be specified") == true)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testCompileEmptyInputs() = runBlocking {
+        val tempDir = kotlin.io.path.createTempDirectory("klab-test-empty-inputs").toFile()
+        try {
+            val ex = assertFailsWith<StatusException> {
+                stub.compile(compileRequest {
+                    fromSources = tempDir.absolutePath
+                    compiler = Compiler.KT_TO_JS_KLIB
+                    outputDir = File(tempDir, "out").absolutePath
+                })
+            }
+            assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+            assertTrue(ex.status.description?.contains("inputs must not be empty") == true)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testCompileBlankOutputDir() = runBlocking {
+        val tempDir = kotlin.io.path.createTempDirectory("klab-test-blank-output").toFile()
+        try {
+            val testFile = File(tempDir, "test.kt").apply { writeText("fun test() {}") }
+            val ex = assertFailsWith<StatusException> {
+                stub.compile(compileRequest {
+                    fromSources = tempDir.absolutePath
+                    compiler = Compiler.KT_TO_JS_KLIB
+                    inputs.add(testFile.absolutePath)
+                    outputDir = "   "
+                })
+            }
+            assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+            assertTrue(ex.status.description?.contains("output_dir must not be blank") == true)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testCompileMissingInputFile() = runBlocking {
+        val tempDir = kotlin.io.path.createTempDirectory("klab-test-missing-input").toFile()
+        try {
+            val ex = assertFailsWith<StatusException> {
+                stub.compile(compileRequest {
+                    fromSources = tempDir.absolutePath
+                    compiler = Compiler.KT_TO_JS_KLIB
+                    inputs.add(File(tempDir, "non_existent.kt").absolutePath)
+                    outputDir = File(tempDir, "out").absolutePath
+                })
+            }
+            assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+            assertTrue(ex.status.description?.contains("Input file does not exist") == true)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testCompileKlibToJsMultipleInputs() = runBlocking {
+        val tempDir = kotlin.io.path.createTempDirectory("klab-test-multiple-klib-inputs").toFile()
+        try {
+            val klib1 = File(tempDir, "lib1.klib").apply { createNewFile() }
+            val klib2 = File(tempDir, "lib2.klib").apply { createNewFile() }
+            val ex = assertFailsWith<StatusException> {
+                stub.compile(compileRequest {
+                    fromSources = tempDir.absolutePath
+                    compiler = Compiler.KLIB_TO_JS
+                    inputs.addAll(listOf(klib1.absolutePath, klib2.absolutePath))
+                    outputDir = File(tempDir, "out").absolutePath
+                })
+            }
+            assertEquals(Status.Code.INVALID_ARGUMENT, ex.status.code)
+            assertTrue(ex.status.description?.contains("KLIB_TO_JS requires exactly one input") == true)
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 
     @Test
@@ -130,20 +240,19 @@ class DaemonServiceTest {
         val monorepoDir = File("/Users/seclerp/Work/kotlin/kotlin-swc-box-tests")
         if (!monorepoDir.exists()) return@runBlocking
 
-        val root = KotlinMonorepoRoot(monorepoDir)
         val tempDir = kotlin.io.path.createTempDirectory("klab-grpc-test-success").toFile()
         try {
             val testFile = File(tempDir, "test.kt")
             testFile.writeText("fun hello(): String = \"world\"")
 
             val outDir = File(tempDir, "out")
-            outDir.mkdirs()
-
-            val compileArgs = collectFirstStageKotlinJsArgs(testFile, outDir, root.jsStdlibFile)
 
             val response = stub.compile(compileRequest {
-                sourcesFolder = monorepoDir.absolutePath
-                args.addAll(compileArgs)
+                fromSources = monorepoDir.absolutePath
+                compiler = Compiler.KT_TO_JS_KLIB
+                inputs.add(testFile.absolutePath)
+                outputDir = outDir.absolutePath
+                args.addAll(listOf("-ir-output-name", "test"))
             })
 
             assertEquals("OK", response.exitCode)
@@ -159,20 +268,19 @@ class DaemonServiceTest {
         val monorepoDir = File("/Users/seclerp/Work/kotlin/kotlin-swc-box-tests")
         if (!monorepoDir.exists()) return@runBlocking
 
-        val root = KotlinMonorepoRoot(monorepoDir)
         val tempDir = kotlin.io.path.createTempDirectory("klab-grpc-test-errors").toFile()
         try {
             val testFile = File(tempDir, "test.kt")
             testFile.writeText("val x: Int = \"invalid type\"")
 
             val outDir = File(tempDir, "out")
-            outDir.mkdirs()
-
-            val compileArgs = collectFirstStageKotlinJsArgs(testFile, outDir, root.jsStdlibFile)
 
             val response = stub.compile(compileRequest {
-                sourcesFolder = monorepoDir.absolutePath
-                args.addAll(compileArgs)
+                fromSources = monorepoDir.absolutePath
+                compiler = Compiler.KT_TO_JS_KLIB
+                inputs.add(testFile.absolutePath)
+                outputDir = outDir.absolutePath
+                args.addAll(listOf("-ir-output-name", "test"))
             })
 
             assertEquals("COMPILATION_ERROR", response.exitCode)
@@ -196,7 +304,6 @@ class DaemonServiceTest {
         val monorepoDir = File("/Users/seclerp/Work/kotlin/kotlin-swc-box-tests")
         if (!monorepoDir.exists()) return@runBlocking
 
-        val root = KotlinMonorepoRoot(monorepoDir)
         val tempDir = kotlin.io.path.createTempDirectory("klab-grpc-concurrent").toFile()
         try {
             val jobs = (1..3).map { i ->
@@ -205,13 +312,13 @@ class DaemonServiceTest {
                     testFile.writeText("fun test$i(): Int = $i")
 
                     val outDir = File(tempDir, "out$i")
-                    outDir.mkdirs()
-
-                    val compileArgs = collectFirstStageKotlinJsArgs(testFile, outDir, root.jsStdlibFile)
 
                     stub.compile(compileRequest {
-                        sourcesFolder = monorepoDir.absolutePath
-                        args.addAll(compileArgs)
+                        fromSources = monorepoDir.absolutePath
+                        compiler = Compiler.KT_TO_JS_KLIB
+                        inputs.add(testFile.absolutePath)
+                        outputDir = outDir.absolutePath
+                        args.addAll(listOf("-ir-output-name", "test$i"))
                     })
                 }
             }
@@ -222,6 +329,51 @@ class DaemonServiceTest {
                 assertEquals("OK", res.exitCode)
                 assertEquals(0, res.exitCodeValue)
             }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testCompileTwoStagesPipeline() = runBlocking {
+        val monorepoDir = File("/Users/seclerp/Work/kotlin/kotlin-swc-box-tests")
+        if (!monorepoDir.exists()) return@runBlocking
+
+        val tempDir = kotlin.io.path.createTempDirectory("klab-grpc-two-stages").toFile()
+        try {
+            val sourceFile = File(tempDir, "main.kt")
+            sourceFile.writeText("fun main() { println(\"hello\") }")
+
+            val klibDir = File(tempDir, "build/klib")
+            val jsDir = File(tempDir, "build/js")
+
+            // Stage 1: KT_TO_JS_KLIB
+            val stage1Response = stub.compile(compileRequest {
+                fromSources = monorepoDir.absolutePath
+                compiler = Compiler.KT_TO_JS_KLIB
+                inputs.add(sourceFile.absolutePath)
+                outputDir = klibDir.absolutePath
+                args.addAll(listOf("-ir-output-name", "main"))
+            })
+
+            assertEquals("OK", stage1Response.exitCode)
+            assertEquals(0, stage1Response.exitCodeValue)
+            assertTrue(klibDir.exists())
+
+            // Stage 2: KLIB_TO_JS
+            val stage2Response = stub.compile(compileRequest {
+                fromSources = monorepoDir.absolutePath
+                compiler = Compiler.KLIB_TO_JS
+                inputs.add(klibDir.absolutePath)
+                outputDir = jsDir.absolutePath
+                args.addAll(listOf("-ir-output-name", "main"))
+            })
+
+            assertEquals("OK", stage2Response.exitCode)
+            assertEquals(0, stage2Response.exitCodeValue)
+            assertTrue(jsDir.exists())
+            val jsFiles = jsDir.walkTopDown().filter { it.extension == "js" || it.extension == "mjs" }.toList()
+            assertTrue(jsFiles.isNotEmpty(), "Expected generated JS file in $jsDir")
         } finally {
             tempDir.deleteRecursively()
         }

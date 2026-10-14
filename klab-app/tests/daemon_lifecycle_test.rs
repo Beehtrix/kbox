@@ -22,20 +22,19 @@ async fn test_daemon_spawn() {
     let compile_response = connection
         .client
         .compile(CompileRequest {
-            compiler: None,
+            compiler: 0,
+            compiler_version: None,
             args: vec![],
             cwd: ".".to_string(),
+            inputs: vec![],
+            output_dir: String::new(),
         })
         .await;
 
     match compile_response {
         Err(status) => {
             assert_eq!(status.code(), tonic::Code::InvalidArgument);
-            assert!(
-                status
-                    .message()
-                    .contains("sources_folder must be specified")
-            );
+            assert!(status.message().contains("from_sources must be specified"));
         }
         Ok(_) => panic!("Expected InvalidArgument error for empty compiler request"),
     }
