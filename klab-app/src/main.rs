@@ -22,6 +22,7 @@ struct Cli {
 enum Commands {
     /// Ping/connect to daemon and report status
     DaemonStatus,
+    Js,
 }
 
 #[tokio::main]
@@ -39,6 +40,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(e) => println!("Daemon connected, but request returned status: {}", e),
             }
         }
+        Some(Commands::Js) => {}
         None => {
             println!("klab ready. Run `klab daemon-status` or `--help` for options.");
         }
