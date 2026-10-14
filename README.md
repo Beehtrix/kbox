@@ -1,4 +1,7 @@
 # kotlin-lab-cli
+
+[![CI](https://github.com/seclerp/kotlin-lab-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/seclerp/kotlin-lab-cli/actions/workflows/ci.yml)
+
 An advanced Kotlin compiler playground
 
 ## Layout
@@ -14,3 +17,22 @@ An advanced Kotlin compiler playground
 The repo root can also be opened as a lightweight workspace for cross-cutting work.
 
 > On Windows, enable Developer Mode / `git config core.symlinks true` before cloning so the `.junie` symlinks are checked out as links.
+
+## CI/CD & Development
+
+Continuous integration automatically runs on all pushes and pull requests to `main`:
+- **Gradle Wrapper Validation**: Verifies wrapper JAR checksum integrity.
+- **Daemon Build & Test**: Compiles Kotlin daemon and executes JUnit tests (`cd klab-daemon && ./gradlew check installDist`).
+- **Rust Code Quality**: Enforces formatting (`cargo fmt --all -- --check`) and strict Clippy lints (`cargo clippy --workspace --all-targets --all-features -- -D warnings`).
+- **Integration Tests**: Executes Rust workspace test suite and live daemon lifecycle gRPC integration test (`cargo test --workspace`).
+- **Security Audit**: Scans dependencies for known vulnerabilities (`cargo-audit`).
+
+## Releases & Packaging
+
+Automated multi-platform release archives are built on Git version tags (`v*.*.*`) for:
+- Linux x86_64 (`x86_64-unknown-linux-gnu`)
+- macOS Apple Silicon (`aarch64-apple-darwin`)
+- macOS Intel (`x86_64-apple-darwin`)
+- Windows x86_64 (`x86_64-pc-windows-msvc`)
+
+Each release bundle contains the standalone `klab` executable, the pre-built `klab-daemon` distribution (`daemon/`), `README.md`, and `LICENSE`.
