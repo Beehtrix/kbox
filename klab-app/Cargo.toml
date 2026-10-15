@@ -4,16 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-gpui-kit = "0.7.3"
+gpui-kit = { version = "0.7.3", features = ["tree-sitter-languages"]  }
 clap = { version = "4", features = ["derive", "env"] }
-tree-sitter = "0.22"
-tree-sitter-kotlin = "0.3.6"
-tree-sitter-javascript = "0.23"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 prost = "0.13"
 tonic = "0.12"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+lsp-types = "0.97.0"
+color-lsp = "0.2.0"
+ring = "0.17.14"
 
 [build-dependencies]
 tonic-build = "0.12"
