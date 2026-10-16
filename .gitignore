@@ -33,3 +33,6 @@
 
 # macOS
 .DS_Store
+
+# AI
+.junie/plans

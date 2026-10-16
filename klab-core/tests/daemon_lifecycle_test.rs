@@ -1,5 +1,5 @@
-use klab::daemon::DaemonHandle;
-use klab::proto::{CompileRequest, LogsRequest};
+use klab_core::daemon::DaemonHandle;
+use klab_core::proto::{CompileRequest, LogsRequest};
 
 #[tokio::test]
 async fn test_daemon_spawn() {

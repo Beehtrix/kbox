@@ -1,4 +1,4 @@
-# Virtual Cargo workspace: lets RustRover / rust-analyzer auto-attach klab-app when the repo root is opened.
+# Virtual Cargo workspace: lets RustRover / rust-analyzer auto-attach workspace crates when the repo root is opened.
 [workspace]
-members = ["klab-app"]
+members = ["klab-core", "klab-ui", "klab-desktop"]
 resolver = "3"

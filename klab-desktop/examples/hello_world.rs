@@ -4,7 +4,7 @@ use gpui_kit::{
     App, Context, Entity, IntoElement, Render, Window, WindowOptions, application, div,
     open_window, prelude::*,
 };
-use klab::editor::KlabEditor;
+use klab_ui::KlabEditor;
 
 pub struct HelloWorld {
     editor: Entity<KlabEditor>,

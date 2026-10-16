@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
-use klab::daemon::DaemonHandle;
-use klab::env::KLAB_DAEMON_PORT;
-use klab::proto::LogsRequest;
+use klab_core::daemon::DaemonHandle;
+use klab_core::env::KLAB_DAEMON_PORT;
+use klab_core::proto::LogsRequest;
 
 #[derive(Parser, Debug)]
 #[command(name = "klab", version, about = "Local Kotlin/JS compiler lab")]
@@ -51,7 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
-    use klab::proto::*;
+    use klab_core::proto::*;
 
     #[test]
     fn test_proto_structs() {
