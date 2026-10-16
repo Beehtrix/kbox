@@ -4,9 +4,9 @@ use std::{
 };
 
 use gpui_kit::component::{
-    ActiveTheme, WindowExt,
+    ActiveTheme,
     highlighter::{Diagnostic, Language},
-    input::{self, Editor, EditorState, Input, InputState, TabSize},
+    input::{Editor, EditorState, InputState, TabSize},
 };
 use gpui_kit::*;
 use lsp_types::{CompletionItem, CompletionTextEdit, InsertReplaceEdit};
@@ -153,53 +153,6 @@ impl KlabEditor {
             _subscriptions,
             _lint_task: Task::ready(()),
         }
-    }
-
-    pub fn go_to_line(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let editor = self.editor.clone();
-        let input_state = self.go_to_line_state.clone();
-
-        window.open_alert_dialog(cx, move |dialog, window, cx| {
-            input_state.update(cx, |state, cx| {
-                let cursor_pos = editor.read(cx).cursor_position();
-                state.set_placeholder(
-                    format!("{}:{}", cursor_pos.line, cursor_pos.character),
-                    window,
-                    cx,
-                );
-                state.focus(window, cx);
-            });
-
-            dialog
-                .title("Go to line")
-                .child(Input::new(&input_state))
-                .on_ok({
-                    let editor = editor.clone();
-                    let input_state = input_state.clone();
-                    move |_, window, cx| {
-                        let query = input_state.read(cx).value();
-                        let mut parts = query
-                            .split(':')
-                            .map(|s| s.trim().parse::<usize>().ok())
-                            .collect::<Vec<_>>()
-                            .into_iter();
-                        let Some(line) = parts.next().and_then(|l| l) else {
-                            return false;
-                        };
-                        let column = parts.next().and_then(|c| c).unwrap_or(1);
-                        let position = input::Position::new(
-                            line.saturating_sub(1) as u32,
-                            column.saturating_sub(1) as u32,
-                        );
-
-                        editor.update(cx, |state, cx| {
-                            state.set_cursor_position(position, window, cx);
-                        });
-
-                        true
-                    }
-                })
-        });
     }
 
     pub fn editor_state(&self) -> &Entity<EditorState> {
