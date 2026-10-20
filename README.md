@@ -4,11 +4,21 @@
 
 An advanced Kotlin compiler playground
 
+## Usage
+
+```
+klab                  # open the workbench
+klab --port PORT      # same, with a fixed klab-daemon port (also KLAB_DAEMON_PORT)
+klab --headless       # reserved for a future headless server mode for UI agents; not implemented yet
+```
+
+From a checkout: `cargo run -p klab-desktop`.
+
 ## Layout
 
 | Path | What | Open in |
 |---|---|---|
-| `klab-app/` | Rust app (`klab`), Cargo | RustRover |
+| `klab-desktop/`, `klab-ui/`, `klab-core/` | Rust app (`klab` binary in `klab-desktop`), Cargo workspace at the repo root | RustRover |
 | `klab-daemon/` | Kotlin/JVM compiler worker daemon, Gradle | IntelliJ IDEA |
 | `docs/` | Design docs ([klab-research.md](docs/klab-research.md)) | — |
 | `proto/` | Shared Protocol Buffers protocol definitions (`daemon.proto`) | — |

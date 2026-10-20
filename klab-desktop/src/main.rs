@@ -1,10 +1,16 @@
-use clap::{Parser, Subcommand};
-use klab_core::daemon::DaemonHandle;
+mod ui;
+
+use std::process::ExitCode;
+
+use clap::Parser;
 use klab_core::env::KLAB_DAEMON_PORT;
-use klab_core::proto::LogsRequest;
 
 #[derive(Parser, Debug)]
-#[command(name = "klab", version, about = "Local Kotlin/JS compiler lab")]
+#[command(
+    name = "klab",
+    version,
+    about = "Local Kotlin/JS compiler lab. Opens the klab desktop workbench."
+)]
 struct Cli {
     #[arg(
         short,
@@ -14,44 +20,55 @@ struct Cli {
     )]
     port: Option<u16>,
 
-    #[command(subcommand)]
-    command: Option<Commands>,
+    /// Reserved: run a headless server for UI agents instead of opening a window (not implemented yet)
+    #[arg(long)]
+    headless: bool,
 }
 
-#[derive(Subcommand, Debug)]
-enum Commands {
-    /// Ping/connect to daemon and report status
-    DaemonStatus,
-    Js,
-}
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+// Not `#[tokio::main]`: the GPUI application loop must own the main thread.
+fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    match cli.command {
-        Some(Commands::DaemonStatus) => {
-            println!("Spawning klab-daemon...");
-            let mut connection = DaemonHandle::spawn(cli.port).await?;
-            println!("Connected to klab-daemon successfully.");
-            let response = connection.client.subscribe_logs(LogsRequest {}).await;
-            match response {
-                Ok(_) => println!("Daemon service is healthy and responding to gRPC calls."),
-                Err(e) => println!("Daemon connected, but request returned status: {}", e),
-            }
-        }
-        Some(Commands::Js) => {}
-        None => {
-            println!("klab ready. Run `klab daemon-status` or `--help` for options.");
-        }
+    if cli.headless {
+        eprintln!(
+            "error: `--headless` is reserved for a future headless server mode and is not implemented yet"
+        );
+        return ExitCode::from(2);
     }
 
-    Ok(())
+    ui::run(cli.port);
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]
 mod tests {
+    use super::Cli;
+    use clap::{CommandFactory, Parser};
     use klab_core::proto::*;
+
+    #[test]
+    fn cli_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn no_arguments_opens_the_ui() {
+        let cli = Cli::try_parse_from(["klab"]).unwrap();
+        assert!(!cli.headless);
+    }
+
+    #[test]
+    fn headless_flag_is_accepted() {
+        let cli = Cli::try_parse_from(["klab", "--headless"]).unwrap();
+        assert!(cli.headless);
+    }
+
+    #[test]
+    fn subcommands_are_rejected() {
+        for removed in ["ui", "daemon-status", "js"] {
+            assert!(Cli::try_parse_from(["klab", removed]).is_err(), "{removed}");
+        }
+    }
 
     #[test]
     fn test_proto_structs() {

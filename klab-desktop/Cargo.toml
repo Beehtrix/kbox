@@ -11,5 +11,4 @@ path = "src/main.rs"
 klab-core = { path = "../klab-core" }
 klab-ui = { path = "../klab-ui" }
 clap = { version = "4", features = ["derive", "env"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 gpui-kit = { version = "0.7.3", features = ["tree-sitter-languages"] }

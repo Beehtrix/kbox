@@ -4017,7 +4017,6 @@ dependencies = [
  "gpui-kit",
  "klab-core",
  "klab-ui",
- "tokio",
 ]
 
 [[package]]
