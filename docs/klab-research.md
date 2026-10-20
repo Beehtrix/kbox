@@ -822,7 +822,7 @@ The sketches are the target, not an approximation: every element they use maps o
 | Status line, progress, worker state | One status line; a thin progress line under the toolbar while compiling; a worker icon that turns into text only when something is wrong; a progress bar for compiler downloads |
 | Icons | GPUI Kit's built-in icon set (no Nerd Font) |
 
-- **Theme as data:** one `Theme` (`kw`, `fn`, `str`, `dim`, `accent`, `sel`, `err`, …) keyed exactly like the `--t-*` variables of the HTML mockups, so the sketches and the app can't drift apart. Themes load from TOML.
+- **Theme as data:** themes are plain GPUI Kit theme files (Kit's JSON `ThemeSet` format), with the palette of the HTML mockups' `--t-*` variables (`kw`, `fn`, `str`, `dim`, `accent`, `sel`, `err`, …) written straight into Kit's keys. No klab-specific theme format.
 - **What goes away:** the `Capabilities` struct (truecolor, undercurl, Nerd Font, OSC 8), the `ascii` icon fallback and the box-drawing font pitfalls. Wide characters, ligatures and HiDPI are handled by the text system.
 - **What stays:** `NO_COLOR` and no styling for the headless CLI (`--json`, `--plain`).
 - **Caveat:** accessibility in GPUI is still limited (screen readers especially). This matters less for a personal compiler lab, but it's worth tracking upstream.

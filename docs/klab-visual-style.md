@@ -435,7 +435,7 @@ Shortcuts are written in macOS notation (`⌘S`, `⌥⌘J`, `⌘⇧↩`) and ren
 
 ## 11. Theme file shape
 
-Themes are TOML and use the same keys as the `--t-*` variables, so sketches and the app can't drift. The default dark theme:
+Themes are plain GPUI Kit theme files (the `ThemeSet` JSON format Kit loads natively); klab has no theme format or token model of its own. The default dark theme is `klab-ui/assets/themes/klab-dark.json`, with the values below written straight into Kit's keys (`background`, `foreground`, `border`, `primary.background`, `list.hover.background`, `highlight.syntax.*`, …). The design palette, keyed like the sketches' `--t-*` variables, for reference:
 
 ```toml
 name = "klab dark"
@@ -470,6 +470,7 @@ dir = { color = "acc", weight = 600 }   # lit directive name; unlit directive li
 [surface]
 chrome     = "#22252c"
 chrome_alt = "#1f2128"
+titlebar   = "#2a2d35"
 popover    = "#2a2e38"
 tooltip    = "#3a3f4b"
 overlay    = "rgba(10, 11, 15, 0.45)"
@@ -488,10 +489,11 @@ chrome  = "#aab0bc"
 on_fill = "#111111"
 
 [highlight]
-link     = "#3a3260"
-link_alt = "#2f4a3a"
-diff_add = "#1f3a2a"
-diff_del = "#43232a"
+link         = "#3a3260"
+link_alt     = "#2f4a3a"
+diff_add     = "#1f3a2a"
+diff_del     = "#43232a"
+current_line = "#20232a"   # editor current-line background (§5.7)
 
 [metrics]
 radius          = 0
@@ -502,13 +504,13 @@ gutter_width    = 34
 outputs_width   = 256
 ```
 
-Mapping onto GPUI Kit: load this into klab's `Theme` and write it into GPUI Kit's theme colours (background, foreground, border, accent, list hover/active, popover, tab active/inactive, …) at startup; set Kit's radius to 0 and its font family to `font.family`. Anything Kit can't express (inline hints, caret linking, directive dimming, wavy underlines) is painted by klab's own editor element from the same `Theme`.
+At startup klab parses the JSON into Kit's `ThemeConfig`, applies it, and turns off Kit's focus ring and motion. Components read colours from Kit's `Theme` (`cx.theme()`), e.g. `acc` is `primary`. The few values Kit has no key for (code line height, no ligatures) are constants in `klab-ui/src/theme/mod.rs`; anything else Kit can't express (inline hints, caret linking, directive dimming, wavy underlines) gets a constant there when it's built.
 
 ## 12. Component palette checklist
 
 Build these as a reusable palette (a gallery/story window that renders each component in all its states with the default theme), in roughly this order:
 
-1. **Theme & tokens:** TOML loader, `Theme` struct, GPUI Kit theme mapping, font embedding.
+1. **Theme & tokens:** GPUI Kit theme JSON, font embedding.
 2. **Primitives:** `Text` (roles from §3), `Glyph` (§7), `Kbd` (inline shortcut text), `Separator` (1 px), `Scrollbar`.
 3. **Controls:** `Button` (primary = Run, ghost = chip), `Chip` (label + `▾`), `TextToggle` (`map`, `⌖`), `CountBadge`, `Tooltip`.
 4. **Containers:** `Toolbar`, `ProgressLine`, `Panel` + `PanelHeader`, `Splitter`, `StatusLine`, `Banner`/secondary strip, `SlideOver`.
