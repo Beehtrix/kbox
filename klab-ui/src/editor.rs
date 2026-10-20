@@ -4,12 +4,13 @@ use std::{
 };
 
 use gpui_kit::component::{
-    ActiveTheme,
     highlighter::{Diagnostic, Language},
     input::{Editor, EditorState, InputState, TabSize},
 };
 use gpui_kit::*;
 use lsp_types::{CompletionItem, CompletionTextEdit, InsertReplaceEdit};
+
+use crate::theme;
 
 pub type CodeActionEntry = (Range<usize>, lsp_types::CodeAction);
 
@@ -178,13 +179,11 @@ impl Render for KlabEditor {
             });
         }
 
-        Editor::new(&self.editor)
+        let editor = Editor::new(&self.editor)
             .readonly(self.readonly)
             .bordered(false)
             .p_0()
-            .h(relative(1.))
-            .font_family(cx.theme().mono_font_family.clone())
-            .text_size(cx.theme().mono_font_size)
-            .into_any_element()
+            .h(relative(1.));
+        theme::code_text(editor, cx).into_any_element()
     }
 }

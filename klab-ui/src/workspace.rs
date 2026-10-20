@@ -38,6 +38,7 @@ impl Panel for KlabEditor {
 
 pub fn init(cx: &mut App) {
     gpui_kit::init(cx);
+    crate::theme::init(cx);
 
     cx.bind_keys(vec![
         KeyBinding::new("shift-escape", ToggleZoom, None),

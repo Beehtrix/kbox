@@ -1,10 +1,11 @@
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::{
-    ActiveTheme,
     dock::Panel,
     input::{Editor, EditorState},
 };
 use gpui_kit::*;
+
+use crate::theme;
 
 pub struct KlabLog {
     editor: Entity<EditorState>,
@@ -59,13 +60,11 @@ impl Panel for KlabLog {
 
 impl Render for KlabLog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        Editor::new(&self.editor)
+        let editor = Editor::new(&self.editor)
             .readonly(true)
             .bordered(false)
             .p_0()
-            .h(relative(1.))
-            .font_family(cx.theme().mono_font_family.clone())
-            .text_size(cx.theme().mono_font_size)
-            .into_any_element()
+            .h(relative(1.));
+        theme::code_text(editor, cx).into_any_element()
     }
 }
