@@ -241,12 +241,12 @@
     <li><a href="#repo">Local builds: dist / install</a></li>
     <li><a href="#providers">Compiler providers &amp; versions</a></li>
     <li><a href="#pipeline">Compile pipeline</a></li>
-    <li><a href="#cli">CLI surface &amp; KOTLINC_ARGS</a></li>
+    <li><a href="#cli">Launching klab &amp; KOTLINC_ARGS</a></li>
     <li><a href="#passthrough">Raw compiler arguments</a></li>
     <li><a href="#snippet">Snippet model &amp; directives</a></li>
     <li><a href="#ui">UI sketches</a></li>
     <li><a href="#intel">Language intelligence</a></li>
-    <li><a href="#agent">Agent / non-interactive mode</a></li>
+    <li><a href="#agent">Headless mode for UI agents (future)</a></li>
     <li><a href="#arch">Architecture</a></li>
     <li><a href="#worker">Worker protocol</a></li>
     <li><a href="#stack">Tech stack</a></li>
@@ -260,8 +260,8 @@
 
 <main>
 <h1>klab: a local Kotlin/JS compiler lab</h1>
-<p class="lead">A desktop app (Rust, GPUI Kit) and a headless CLI that compile Kotlin snippets with <em>your locally built</em> Kotlin/JS compiler (or any released Kotlin 2.0+ compiler) and shows the result:
-JS, source maps, IR lowering dumps, DCE reports and program output. It runs interactively for humans and non-interactively for agents.</p>
+<p class="lead">A desktop app (Rust, GPUI Kit) that compiles Kotlin snippets with <em>your locally built</em> Kotlin/JS compiler (or any released Kotlin 2.0+ compiler) and shows the result:
+JS, source maps, IR lowering dumps, DCE reports and program output.</p>
 <p class="meta">Status: research / design proposal · Based on the <code>kotlin-alpha</code> worktree · All UI mockups below are HTML sketches, not screenshots.</p>
 
 <!-- ============================================================ -->
@@ -274,8 +274,8 @@ JS, source maps, IR lowering dumps, DCE reports and program output. It runs inte
       <li><b>No hot reload.</b> The compiler changes only when you ask: <kbd>Ctrl</kbd>+<kbd>R</kbd> (<code>:refresh</code>) re-reads the distribution and restarts the worker daemon if the compiler changed. A cheap "outdated" hint tells you when that's worth doing.</li>
       <li><b>Every feature you asked for already exists as a compiler flag</b>: per-module and ES2015 output, phase dumps, DCE reachability info and source maps. klab is orchestration plus visualization, not a compiler fork.</li>
       <li><b>The REPL becomes "snippet as a document".</b> Kotlin/JS compiles the whole program anyway, so klab recompiles the whole snippet (with virtual <code>// FILE:</code> and <code>// MODULE:</code> sections) on save or after a debounce. Each compile <b>replaces</b> the previous output; there is no revision history. The compile options live in the snippet itself (<code>// KOTLINC_ARGS: -Xir-per-module -target es2015</code>), as real <code>kotlinc-js</code> arguments, not on the command line.</li>
-      <li><b>A desktop workbench is the main UI</b>: a GPUI Kit app with three panels, real tabs, an outputs tree and klab's own modeless code editor, because only klab understands the multi-file snippet format. The <code>klab</code> CLI stays <b>headless</b> (<code>--json</code>, <code>--plain</code>) for agents, scripts and SSH. <code>klab lsp</code> later gives external editors the same intelligence.</li>
-      <li><b>Not only local builds.</b> A <code>CompilerProvider</code> abstraction also loads released (<code>--compiler=2.2.20</code>), dev (<code>dev:&lt;ver&gt;</code>) and installed (<code>path:&lt;dir&gt;</code>) compilers, which enables <b>comparison mode</b>: your branch vs a release, side by side.</li>
+      <li><b>A desktop workbench is the UI</b>: a GPUI Kit app with three panels, real tabs, an outputs tree and klab's own modeless code editor, because only klab understands the multi-file snippet format. <code>klab</code> has no subcommands; it just opens the window. <code>--headless</code> is reserved for a later headless server mode, so UI agents can drive the same workbench without a window. An LSP server for external editors may follow later.</li>
+      <li><b>Not only local builds.</b> A <code>CompilerProvider</code> abstraction also loads released (<code>:compiler 2.2.20</code>), dev (<code>dev:&lt;ver&gt;</code>) and installed (<code>path:&lt;dir&gt;</code>) compilers, which enables <b>comparison mode</b>: your branch vs a release, side by side.</li>
       <li><b>Kotlin 2.0+ only</b> (K2 + IR-only JS backend). One pipeline model, one flag baseline, enforced by an explicit version check.</li>
       <li><b>Rust is a good fit</b> for everything except the compiler call itself. That lives in a small JVM worker (about 150–250 lines) loaded per compiler classpath.</li>
     </ul>
@@ -293,7 +293,7 @@ JS, source maps, IR lowering dumps, DCE reports and program output. It runs inte
 <div class="grid3">
   <div class="card"><h4>🎯 Goal 1: instant feedback</h4>Type a snippet and see the JS, the output and diagnostics within about 1 second, using <em>your branch's</em> compiler.</div>
   <div class="card"><h4>🔬 Goal 2: inspection</h4>Browse emitted modules, source maps, the IR before and after any lowering, and DCE reachability, including diffs between phases and between compilers.</div>
-  <div class="card"><h4>🤖 Goal 3: agent-friendly</h4>The same engine works headless, with stable JSON output, so coding agents can check JS backend behaviour without writing tests.</div>
+  <div class="card"><h4>🤖 Goal 3: agent-friendly (later)</h4>A future <code>klab --headless</code> server exposes the workbench's state and actions to UI agents, so coding agents can check JS backend behaviour without writing tests (§13).</div>
 </div>
 <h3>Primary use cases</h3>
 <table>
@@ -302,9 +302,9 @@ JS, source maps, IR lowering dumps, DCE reports and program output. It runs inte
   <tr><td>U2</td><td>"What did lowering X do to my code?"</td><td><code>// KOTLINC_ARGS: -Xphases-to-dump-after=ALL</code>, open <code>ir / main.kt</code> in OUTPUTS: pick a phase and view the before/after diff (§11.5).</td></tr>
   <tr><td>U3</td><td>"Why was this declaration kept or removed by DCE?"</td><td><code>// KOTLINC_ARGS: -Xir-dce-print-reachability-info</code>, open <code>dce</code> in OUTPUTS: reachability tree and <code>:dce why &lt;decl&gt;</code>.</td></tr>
   <tr><td>U4</td><td>"Reproduce a bug with two modules without a box test."</td><td><code>// MODULE: lib</code> / <code>// MODULE: main(lib)</code> directives in one snippet.</td></tr>
-  <tr><td>U5</td><td>"Did my compiler change alter the output?"</td><td><code>klab js --compare=local,dist:../kotlin-master</code>: the same snippet compiled by two worktrees' <code>dist</code> outputs, side by side (§11.7).</td></tr>
-  <tr><td>U6</td><td>Agent verifies a fix.</td><td><code>klab js snippet.kt --json --emit js,dce</code></td></tr>
-  <tr><td>U7</td><td>"Was this already like that in the release?"</td><td><code>klab js --compare=local,2.2.20</code>: the same snippet compiled by both compilers, with JS / IR / DCE diffs (§6, §11.7).</td></tr>
+  <tr><td>U5</td><td>"Did my compiler change alter the output?"</td><td><code>:compare dist:../kotlin-master</code> in the <code>⌘P</code> palette: the same snippet compiled by two worktrees' <code>dist</code> outputs, side by side (§11.7).</td></tr>
+  <tr><td>U6</td><td>Agent verifies a fix.</td><td>Later: an agent connects to <code>klab --headless</code>, opens the snippet, compiles it and reads <code>js</code> and <code>dce</code> by their OUTPUTS addresses (§13).</td></tr>
+  <tr><td>U7</td><td>"Was this already like that in the release?"</td><td><code>:compare 2.2.20</code>: the same snippet compiled by both compilers, with JS / IR / DCE diffs (§6, §11.7).</td></tr>
 </table>
 
 <!-- ============================================================ -->
@@ -316,12 +316,12 @@ JS, source maps, IR lowering dumps, DCE reports and program output. It runs inte
   <tr><td><b>Local compiler = <code>dist</code> or <code>install</code> output</b></td><td>To use your branch, run <code>./gradlew dist</code> (or <code>install</code>) yourself. klab treats the result exactly like a release.</td></tr>
   <tr><td>No hot reload of the compiler</td><td>Manual refresh (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd>, <code>:refresh</code>) restarts the worker daemon only if the compiler changed.</td></tr>
   <tr><td>Avoid box-test ceremony, but mimic test directives over time</td><td>A small directive parser inside klab, compatible with a useful subset of box-test syntax, plus an export to a real box test.</td></tr>
-  <tr><td>Rust as the implementation language (to practise it)</td><td>Rust owns the CLI, the desktop app, sessions, orchestration and visualization. The JVM worker is kept minimal.</td></tr>
+  <tr><td>Rust as the implementation language (to practise it)</td><td>Rust owns the desktop app, sessions, orchestration and visualization. The JVM worker is kept minimal.</td></tr>
   <tr><td>Editing previously written code must be natural</td><td>The unit of state is a whole document, not an append-only list of cells.</td></tr>
-  <tr><td>Multi-file snippets must have correct completion</td><td>Built-in editor in the desktop app plus a virtual-file mapping layer; later, <code>klab lsp</code>.</td></tr>
+  <tr><td>Multi-file snippets must have correct completion</td><td>Built-in editor in the desktop app plus a virtual-file mapping layer; later, possibly an LSP server.</td></tr>
   <tr><td>Compiler flags change between versions</td><td>Real compiler args in <code>// KOTLINC_ARGS:</code>, passed as is; phases and <code>-X</code> flags discovered at runtime.</td></tr>
   <tr><td>Released compilers must work too, not only local builds</td><td>Pluggable compiler providers (local / release / dev / path) behind one interface; the worker doesn't care where the JARs come from.</td></tr>
-  <tr><td><b>Kotlin 2.0+ only</b> (new IR backend)</td><td>No legacy JS backend, no K1 branches; versions below 2.0 are refused unless <code>--force</code>.</td></tr>
+  <tr><td><b>Kotlin 2.0+ only</b> (new IR backend)</td><td>No legacy JS backend, no K1 branches; versions below 2.0 are refused unless forced (<code>:compiler! &lt;spec&gt;</code>).</td></tr>
 </table>
 
 <!-- ============================================================ -->
@@ -369,22 +369,22 @@ JS, source maps, IR lowering dumps, DCE reports and program output. It runs inte
 
 <h3>Specifying a local compiler</h3>
 <table>
-  <tr><th><code>--compiler=</code></th><th>What klab reads</th><th>Typical use</th></tr>
+  <tr><th>Compiler spec (<code>:compiler</code>, <code>// KLAB_COMPILER:</code>)</th><th>What klab reads</th><th>Typical use</th></tr>
   <tr><td><code>dist:~/Work/kotlin/kotlin-alpha</code> (or <code>local</code> inside a checkout)</td><td><code>&lt;repo&gt;/dist/kotlinc/lib/*.jar</code>, <code>kotlin-stdlib-js.klib</code>, <code>build.txt</code></td><td>Daily work on your branch</td></tr>
   <tr><td><code>path:&lt;dir&gt;/dist/kotlinc</code></td><td>Any distribution directory</td><td>A copied or archived dist, SDKMAN, Homebrew</td></tr>
   <tr><td><code>m2:2.5.255-SNAPSHOT</code></td><td>POMs and JARs in <code>~/.m2</code></td><td>If you prefer <code>install</code> over <code>dist</code></td></tr>
 </table>
 <p>Internally there are only <b>two resolvers</b>: a distribution-directory reader and a Maven reader. Release ZIPs are distribution directories after unzipping, and <code>~/.m2</code> is just another Maven repository.</p>
 <ul>
-  <li><b>Auto-detection:</b> if the current directory is inside a Kotlin checkout that has <code>dist/kotlinc</code>, <code>local</code> means <code>dist:&lt;root&gt;</code>. This only looks for an existing directory; nothing is generated.</li>
+  <li><b>Auto-detection:</b> if the snippet (or the directory klab was started in) is inside a Kotlin checkout that has <code>dist/kotlinc</code>, <code>local</code> means <code>dist:&lt;root&gt;</code>. This only looks for an existing directory; nothing is generated.</li>
   <li><b>No output yet:</b> klab doesn't build anything. It fails with a clear message instead (mockup below).</li>
 </ul>
 
 <h3>Snapshot before loading</h3>
-<p><code>./gradlew dist</code> rewrites the JARs in place. If the daemon had them open, it could crash in the middle of a compile. So klab copies (or hard-links, where possible) <code>lib/</code> into <code>~/.cache/klab/compilers/local-&lt;hash&gt;/</code> and loads the worker from there. The hash is computed from JAR sizes, mtimes and the <code>build.txt</code> content. Every snapshot then behaves like an immutable release, and old snapshots are removed by <code>klab compilers gc</code>.</p>
+<p><code>./gradlew dist</code> rewrites the JARs in place. If the daemon had them open, it could crash in the middle of a compile. So klab copies (or hard-links, where possible) <code>lib/</code> into <code>~/.cache/klab/compilers/local-&lt;hash&gt;/</code> and loads the worker from there. The hash is computed from JAR sizes, mtimes and the <code>build.txt</code> content. Every snapshot then behaves like an immutable release, and old snapshots are removed by <code>:compilers gc</code>.</p>
 
 <h3 id="refresh">Manual refresh instead of hot reload</h3>
-<p>Nothing watches the compiler. It changes only when you ask, with <kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd> (<b>Compiler → Refresh</b>) in the app, <code>:refresh</code> in the <kbd>⌘</kbd><kbd>P</kbd> palette, or <code>klab refresh</code> / <code>--refresh</code> headless:</p>
+<p>Nothing watches the compiler. It changes only when you ask, with <kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd> (<b>Compiler → Refresh</b>) in the app or <code>:refresh</code> in the <kbd>⌘</kbd><kbd>P</kbd> palette (later also as a headless-server action, §13):</p>
 <ol>
   <li><b>Re-resolve</b> the spec: read <code>lib/*.jar</code> and <code>build.txt</code> (or the POM and JAR mtimes for <code>m2:</code>) again and compute the fingerprint.</li>
   <li><b>Unchanged:</b> the status line shows <span class="pill ok">compiler up to date (2.5.255-SNAPSHOT)</span> and the snippet is recompiled. The worker stays warm.</li>
@@ -397,21 +397,19 @@ JS, source maps, IR lowering dumps, DCE reports and program output. It runs inte
   <tr><td>Refresh during a compile</td><td>The job is cancelled and reported as "aborted (compiler refresh)", the daemon restarts, and the snippet is compiled again on the new one.</td></tr>
   <tr><td>Force restart</td><td><code>:refresh!</code> (or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd>) restarts the daemon even when nothing changed, for example after an out-of-memory error or a stuck compile.</td></tr>
   <tr><td>Comparison mode</td><td><code>:refresh</code> refreshes every compiler in the comparison; <code>:refresh local</code> refreshes only that one.</td></tr>
-  <tr><td>Headless</td><td>Without <code>klab daemon</code>, every <code>--json</code> run resolves the compiler from scratch, so agents always get the latest <code>dist</code>. With the daemon, use <code>--refresh</code>.</td></tr>
+  <tr><td>Headless (future)</td><td>A <code>klab --headless</code> server keeps its workers warm like the window does; agents call the same refresh action to pick up a new <code>dist</code> (§13).</td></tr>
   <tr><td>Optional <code>:build</code></td><td>A convenience that runs the plain public <code>./gradlew dist</code> as a background task (its log opens in a viewer tab) and refreshes when it finishes. It's only a shortcut for the command you'd type anyway; no custom scripts.</td></tr>
 </table>
 
 <div class="two-col-term">
 <div class="term">
-  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh — no dist yet</span></div>
-  <div class="screen"><pre><span class="ok-t">$</span> cd ~/Work/kotlin/kotlin-swc-box-tests
-<span class="ok-t">$</span> klab js lambda.kt
-<span class="err-t">error:</span> no local compiler found for this checkout.
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — problems · no dist yet (~/Work/kotlin/kotlin-swc-box-tests)</span></div>
+  <div class="screen"><pre><span class="err-t">✖</span> no local compiler found for this checkout.
   looked for: ./dist/kotlinc/lib/kotlin-compiler.jar
   klab uses standard build outputs only. Run one of:
-    ./gradlew dist      <span class="dim"># then: klab js --compiler=local</span>
-    ./gradlew install   <span class="dim"># then: klab js --compiler=m2:&lt;version&gt;</span>
-  or use a release:  klab js --compiler=2.2.20</pre></div>
+    ./gradlew dist      <span class="dim"># then: :compiler local</span>
+    ./gradlew install   <span class="dim"># then: :compiler m2:&lt;version&gt;</span>
+  or use a release:  :compiler 2.2.20</pre></div>
 </div>
 <div class="term">
   <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — after ./gradlew dist in another pane</span></div>
@@ -494,36 +492,37 @@ pub trait CompilerProvider {
   <tr><td>JDK</td><td>Wide range</td><td>One modern JDK (17 or 21) covers everything</td></tr>
 </table>
 <p><b>What still varies inside 2.0+</b>: the linking entry point (the Build Tools API restricts <code>-Xir-produce-js</code> / <code>-Xinclude</code> in compile operations from 2.6.0), ES target switches (<code>-target es2015</code> vs the <code>-Xes-*</code> family), the IR dump and DCE report formats, and the standalone Analysis API. All of these are handled as data or behind one interface, chosen per <code>ResolvedCompiler.version</code>.</p>
-<div class="callout"><b>The cut-off is a checked rule.</b> Every provider reads the version from the artifact itself (<code>build.txt</code> in a distribution or ZIP, the POM version in Maven). Below 2.0 klab refuses with <code>klab supports Kotlin 2.0+ (IR backend only)</code>; <code>--force</code> lets you try anyway, with no guarantees.</div>
+<div class="callout"><b>The cut-off is a checked rule.</b> Every provider reads the version from the artifact itself (<code>build.txt</code> in a distribution or ZIP, the POM version in Maven). Below 2.0 klab refuses with <code>klab supports Kotlin 2.0+ (IR backend only)</code>; <code>:compiler! &lt;spec&gt;</code> lets you try anyway, with no guarantees.</div>
 
-<h3 id="providers-cli">CLI and UX</h3>
-<pre><code>klab js --compiler=local                  # = dist:&lt;checkout&gt;, default inside a checkout with dist/kotlinc
-klab js --compiler=m2:2.5.255-SNAPSHOT    # output of ./gradlew install
-klab js --compiler=2.2.20                 # release, downloaded on first use
-klab js --compiler=dev:2.3.0-dev-1234
-klab js --compiler=path:~/kotlinc
-klab js --compare=local,2.2.20            # compile with both, show diffs
-klab compilers list | fetch 2.2.20 | rm 2.1.0 | gc
-
-:compiler 2.2.20                          # ⌘P palette: switch and recompile the snippet
-:compare 2.2.20                           # ⌘P palette: comparison mode against another compiler (§11.7)</code></pre>
+<h3 id="providers-cli">UX</h3>
+<p>Compilers are chosen in the window: the compiler chip in the status line, <b>Compiler</b> in the menu bar, or the <kbd>⌘</kbd><kbd>P</kbd> palette. A snippet can pin its own compiler with <code>// KLAB_COMPILER:</code> (§10).</p>
+<pre><code>:compiler local                           # = dist:&lt;checkout&gt;, default inside a checkout with dist/kotlinc
+:compiler m2:2.5.255-SNAPSHOT             # output of ./gradlew install
+:compiler 2.2.20                          # release, downloaded on first use
+:compiler dev:2.3.0-dev-1234
+:compiler path:~/kotlinc
+:compare 2.2.20                           # comparison mode against another compiler (§11.7)
+:compilers                                # list | fetch 2.2.20 | rm 2.1.0 | gc</code></pre>
 <ul>
   <li><b>Outside a worktree</b>, klab defaults to the newest cached release (or fetches the latest one). Colleagues without the monorepo can use it too.</li>
   <li><b>Comparison mode</b> runs the same <code>VirtualProject</code> through two workers and reuses the existing diff views for JS, IR (phase by phase) and DCE sets. A mockup is in §11.7.</li>
   <li><b>Completion for release compilers</b> stays syntactic by default: the standalone Analysis API isn't a stable published artifact per release. Use the matching dev-repo artifacts where they exist.</li>
 </ul>
+<p>The <code>:compilers</code> view (a viewer tab; also <b>Compiler → Manage Compilers…</b>):</p>
 <div class="term">
-  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh</span></div>
-  <div class="screen"><pre><span class="ok-t">$</span> klab compilers list
-<span class="dim">ID                               VERSION              JAVA  SIZE    STATUS</span>
-<span class="acc-t">dist:kotlin-alpha</span>@5c1e         2.5.255-SNAPSHOT     17    310 MB  <span class="ok-t">● warm</span>  <span class="warn-t">outdated · klab refresh</span>
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — :compilers</span></div>
+  <div class="screen"><pre><span class="dim">ID                               VERSION              JAVA  SIZE    STATUS</span>
+<span class="acc-t">dist:kotlin-alpha</span>@5c1e         2.5.255-SNAPSHOT     17    310 MB  <span class="ok-t">● warm</span>  <span class="warn-t">outdated · :refresh</span>
 m2:2.5.255-SNAPSHOT@9a0b         2.5.255-SNAPSHOT     17    120 MB  <span class="dim">cached</span>
 dist:kotlin-swc-box-tests        <span class="dim">—</span>                    —     —       <span class="err-t">no dist/kotlinc (run ./gradlew dist)</span>
 release:2.2.20                   2.2.20               11    92 MB   <span class="ok-t">● warm</span>
 release:2.1.21                   2.1.21               11    88 MB   <span class="dim">cached</span>
-dev:2.3.0-dev-1234               2.3.0-dev-1234       11    95 MB   <span class="dim">cached</span>
-<span class="ok-t">$</span> klab js --compiler=1.9.24
-<span class="err-t">error:</span> klab supports Kotlin 2.0+ (IR backend only); 1.9.24 is not supported. Use --force to try anyway.</pre></div>
+dev:2.3.0-dev-1234               2.3.0-dev-1234       11    95 MB   <span class="dim">cached</span></pre></div>
+</div>
+<div class="term">
+  <div class="titlebar"><i></i><i></i><i></i><span class="t">klab — ⌘P palette</span></div>
+  <div class="screen"><pre><span class="dim">klab&gt;</span> :compiler 1.9.24
+<span class="err-t">✖</span> klab supports Kotlin 2.0+ (IR backend only); 1.9.24 is not supported. Use :compiler! 1.9.24 to try anyway.</pre></div>
 </div>
 <p class="mock-note">Versions, sizes and hashes are illustrative.</p>
 
@@ -562,26 +561,31 @@ dev:2.3.0-dev-1234               2.3.0-dev-1234       11    95 MB   <span class=
   <tr><td>Step 2 (link with stdlib, DCE)</td><td>2–5 s</td><td>300–1000 ms</td></tr>
   <tr><td>Node run</td><td>50–150 ms</td><td>50–150 ms</td></tr>
 </table>
-<div class="callout"><b>Conclusion:</b> the persistent worker isn't optional for the app's "live" feel. A cold JVM is acceptable only for the first MVP and for one-shot agent calls. Even there, <code>klab daemon</code> can keep the worker alive between calls.</div>
+<div class="callout"><b>Conclusion:</b> the persistent worker isn't optional for the app's "live" feel. A cold JVM is acceptable only for the first MVP. The window (and later the <code>--headless</code> server) keeps the worker warm for its whole lifetime.</div>
 <p>Further speedups once it works: cache the deserialized stdlib between link calls, if the internal API allows it (a stretch goal), or try incremental cache flags (<code>-Xcache-directory</code>) for the link step.</p>
 
 <!-- ============================================================ -->
-<h2 id="cli">8. CLI surface &amp; <code>KOTLINC_ARGS</code></h2>
-<pre><code>klab refresh [--force]                       # re-resolve the compiler; restart the daemon if it changed
-klab js [FILE] [OPTIONS]                     # open the workbench window (klab-app); plain output if there is no display
-klab js FILE --compiler=SPEC                 # local | dist:REPO | m2:VER | 2.2.20 | dev:VER | path:DIR (§5, §6)
-klab js FILE --compare=SPEC,SPEC             # compile with two compilers and diff
-klab compilers list|fetch|rm|gc              # manage downloaded compilers
-klab js FILE --json [--emit js,map,ir,dce,out] # headless, one compile, JSON on stdout
-klab js -e 'fun main() { … }' --json         # inline snippet
-klab phases                                  # list lowering phases of the current compiler
-klab daemon start|stop|status                # keep warm workers for agents
-klab lsp                                     # LSP server over snippet files (later)
-klab export-box SNIPPET OUT.kt               # promote a snippet to a real box test</code></pre>
-<p><b>Compile options are not CLI arguments.</b> They live in the snippet as <b>real <code>kotlinc-js</code> arguments</b>, in <code>// KOTLINC_ARGS:</code> lines, so the document alone says how it is compiled: the app needs no flags toolbar, and a snippet behaves the same in the window, in a <code>--json</code> run and when someone else opens it. There is no klab option layer on top: what you'd type after <code>kotlinc-js</code> is what you write. Several lines are joined, so a long list can be split:</p>
+<h2 id="cli">8. Launching klab &amp; <code>KOTLINC_ARGS</code></h2>
+<p>There are no subcommands:</p>
+<pre><code>klab                                         # open the workbench window
+klab --port PORT                             # same, with a fixed klab-daemon port (also KLAB_DAEMON_PORT)
+klab --headless                              # reserved: headless server for UI agents (§13); not implemented yet
+klab --help | --version</code></pre>
+<p>Everything that used to be a command is an action in the window, in the menus and in the <kbd>⌘</kbd><kbd>P</kbd> palette:</p>
+<table>
+  <tr><th>Action</th><th>In the window</th></tr>
+  <tr><td>Refresh the compiler</td><td><kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd>, <code>:refresh</code> (<code>:refresh!</code> forces a restart)</td></tr>
+  <tr><td>Pick a compiler</td><td>Compiler chip, <code>:compiler SPEC</code> (<code>local</code>, <code>dist:REPO</code>, <code>m2:VER</code>, <code>2.2.20</code>, <code>dev:VER</code>, <code>path:DIR</code>; §5, §6)</td></tr>
+  <tr><td>Compare two compilers</td><td><b>Compare with…</b>, <code>:compare SPEC</code> (§11.7)</td></tr>
+  <tr><td>Manage downloaded compilers</td><td><b>Compiler → Manage Compilers…</b>, <code>:compilers</code></td></tr>
+  <tr><td>List lowering phases</td><td>Phase picker, <code>:phases</code></td></tr>
+  <tr><td>Promote a snippet to a box test</td><td><b>File → Export as Box Test…</b>, <code>:export-box</code></td></tr>
+  <tr><td>Open a snippet file</td><td><b>File → Open…</b>, drag and drop, <kbd>⌘</kbd><kbd>P</kbd></td></tr>
+</table>
+<p><b>Compile options are not CLI arguments.</b> They live in the snippet as <b>real <code>kotlinc-js</code> arguments</b>, in <code>// KOTLINC_ARGS:</code> lines, so the document alone says how it is compiled: the app needs no flags toolbar, and a snippet behaves the same in the window, in a future headless session and when someone else opens it. There is no klab option layer on top: what you'd type after <code>kotlinc-js</code> is what you write. Several lines are joined, so a long list can be split:</p>
 <pre><code>// KOTLINC_ARGS: -Xir-per-module -target es2015
 // KOTLINC_ARGS: -Xphases-to-dump-after=ALL -Xir-dce-print-reachability-info</code></pre>
-<p>The CLI keeps only what isn't about the snippet: which compiler (<code>--compiler</code>, <code>--compare</code>), what to print (<code>--json</code>, <code>--emit</code>, <code>--plain</code>, <code>--watch</code>) and the environment (<code>--refresh</code>, <code>--offline</code>). <code>:args</code> in the <kbd>⌘</kbd><kbd>P</kbd> palette edits the same lines.</p>
+<p>What isn't about the snippet (which compiler, comparison, refresh, offline mode) is workbench state, changed from the window or the palette. <code>:args</code> in the <kbd>⌘</kbd><kbd>P</kbd> palette edits the <code>KOTLINC_ARGS</code> lines.</p>
 <p>klab reads the arguments only to know <b>which step</b> they belong to and <b>which output</b> they produce:</p>
 <table>
   <tr><th>Argument in <code>// KOTLINC_ARGS:</code></th><th>Step</th><th>What klab does</th></tr>
@@ -608,7 +612,7 @@ output = "ir:dir"</code></pre>
 <table>
   <tr><th>Compiler behaviour</th><th>Consequence</th></tr>
   <tr><td><code>--</code> is <code>FREE_ARGS_DELIMITER</code>: everything after it becomes a source file.</td><td>klab never forwards a bare <code>--</code> from <code>KOTLINC_ARGS</code>.</td></tr>
-  <tr><td>Unknown <code>-X…</code> is added to <code>unknownExtraFlags</code>, which is only a <b>warning</b>.</td><td>klab surfaces it prominently; with <code>--strict</code> it's an error.</td></tr>
+  <tr><td>Unknown <code>-X…</code> is added to <code>unknownExtraFlags</code>, which is only a <b>warning</b>.</td><td>klab surfaces it prominently; with <code>strict = true</code> in <code>klab.toml</code> it's an error.</td></tr>
   <tr><td>A single-value argument passed twice keeps the last value and warns.</td><td>Your arguments are appended <b>after</b> the ones klab generates, so you win.</td></tr>
   <tr><td>Array arguments (for example <code>-Xphases-to-dump-after=A,B</code>) are <b>merged</b>.</td><td><code>-Xphases-to-dump-after</code> in <code>KOTLINC_ARGS</code> <em>adds</em> to the phases from <code>// KLAB_DUMP:</code>; it doesn't replace them.</td></tr>
 </table>
@@ -664,9 +668,9 @@ position map: (main.kt, 3, 5) ⇄ snippet line 12, col 5</code></pre>
   <tr><td><code>// KOTLINC_ARGS:</code> / <code>// KOTLINC_KLIB_ARGS:</code> / <code>// KOTLINC_LINK_ARGS:</code></td><td>Real <code>kotlinc-js</code> arguments, passed as is (§8, §9). Several lines are joined; the <code>KLIB</code> / <code>LINK</code> variants target one step</td><td>klab</td></tr>
   <tr><td><code>// KLAB_DUMP: PhaseName</code></td><td>Dump IR after this phase</td><td>klab</td></tr>
   <tr><td><code>// KLAB_RUN: none|main|box</code></td><td>Entry point</td><td>klab</td></tr>
-  <tr><td><code>// KLAB_COMPILER: 2.2.20</code></td><td>Pin the snippet to a compiler (overridden by <code>--compiler</code>)</td><td>klab</td></tr>
+  <tr><td><code>// KLAB_COMPILER: 2.2.20</code></td><td>Pin the snippet to a compiler (overridden by <code>:compiler</code>)</td><td>klab</td></tr>
 </table>
-<p>Unknown box-test directives are kept and shown in grey with a hint ("ignored by klab"), so pasting an existing test works without edits. <code>klab export-box</code> strips the <code>KLAB_*</code> and <code>KOTLINC_*</code> directives and writes a test file in box-test format.</p>
+<p>Unknown box-test directives are kept and shown in grey with a hint ("ignored by klab"), so pasting an existing test works without edits. <b>Export as Box Test…</b> (<code>:export-box</code>) strips the <code>KLAB_*</code> and <code>KOTLINC_*</code> directives and writes a test file in box-test format.</p>
 
 <!-- ============================================================ -->
 <h2 id="ui">11. UI sketches</h2>
@@ -737,7 +741,7 @@ position map: (main.kt, 3, 5) ⇄ snippet line 12, col 5</code></pre>
 <ul>
   <li><b>Other compiler versions.</b> There is no revision history: a compile overwrites the previous run <b>of the same compiler</b>. Switching the compiler chip and pressing Run fills that compiler's folder; the others stay as they were. With one compiler, the tree has no version level at all. Once you've run more than one, the current compiler stays at the top level and the others are listed under <code>▸ Other versions</code> (<code>2.2.20</code>, <code>2.1.21</code>), so you can open <code>2.2.20 / js / main.mjs</code> next to the current <code>main.mjs</code>. Tabs from another version carry it in the title (<code>main.mjs · 2.2.20</code>). If a version folder was produced from an older text of the snippet, that is shown <b>only when you open something from it</b>, as a one-line banner in the tab (<code>from an older snippet text · Run with 2.2.20</code>). <b>Run with this compiler</b>, <b>Compare with…</b> and <b>Remove</b> are in the version's context menu.</li>
   <li><b>Expert views.</b> The IR explorer (§11.5), the DCE explorer (§11.6) and compiler comparison (§11.7) have no buttons in the workbench. They open from the context menu of the matching output (<i>Open in IR explorer</i>, <i>Why is this kept?</i>, <i>Compare with…</i>) or from the palette.</li>
-  <li><b>Diffs: one action.</b> There are only two kinds of diff: the IR before and after a phase (§11.5) and two compiler versions (§11.7). Both are opened with the same <b>Compare with…</b> action, the same in the tree, the tab and the palette. Comparison mode (<code>--compare=local,2.2.20</code>, or <code>:compare 2.2.20</code>) compiles with both compilers on every run; the tree marks outputs that differ, and opening one shows the two versions side by side (unified when the viewer is narrow). <kbd>F7</kbd> / <kbd>⇧</kbd><kbd>F7</kbd> jump between changes; <code>:compare off</code> goes back to one compiler.</li>
+  <li><b>Diffs: one action.</b> There are only two kinds of diff: the IR before and after a phase (§11.5) and two compiler versions (§11.7). Both are opened with the same <b>Compare with…</b> action, the same in the tree, the tab and the palette. Comparison mode (<b>Compare with…</b> on a version, or <code>:compare 2.2.20</code>) compiles with both compilers on every run; the tree marks outputs that differ, and opening one shows the two versions side by side (unified when the viewer is narrow). <kbd>F7</kbd> / <kbd>⇧</kbd><kbd>F7</kbd> jump between changes; <code>:compare off</code> goes back to one compiler.</li>
   <li><b>Source maps as data.</b> The JS tab has a <i>Map</i> view (also in the JS file's context menu): the mapping table, filtered to the caret.</li>
   <li><b>Mine only.</b> In a JS tab, <i>Mine only</i> (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>H</kbd>) folds every range that the source map attributes to libraries (§11.3).</li>
   <li><b>Locate.</b> <b>Reveal in OUTPUTS</b> (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>L</kbd>) in the tab's context menu selects the tab's artifact in the tree.</li>
@@ -756,7 +760,7 @@ position map: (main.kt, 3, 5) ⇄ snippet line 12, col 5</code></pre>
   <tr><td><a href="#ui-dce">§11.6 DCE explorer</a></td><td>The DCE tab, maximized</td></tr>
   <tr><td><a href="#ui-compare">§11.7 Comparison</a></td><td>A JS tab, maximized: the same output from two compilers, side by side</td></tr>
   <tr><td><a href="#ui-completion">§11.8</a>, <a href="#ui-directives">§11.9</a> Completion</td><td>Popovers over SOURCE</td></tr>
-  <tr><td><a href="#ui-headless">§11.10 Headless</a></td><td>The same engine without a window</td></tr>
+  <tr><td><a href="#ui-headless">§11.10 Headless (future)</a></td><td>The same workbench without a window (no sketch)</td></tr>
   <tr><td><a href="#ui-editing">§11.11</a>–<a href="#ui-style">§11.13</a></td><td>Keys and the palette; mouse, hover and context menus (sketch); visual style in GPUI Kit</td></tr>
 </table>
 
@@ -957,7 +961,7 @@ kotlinc-js -Xir-produce-js -Xir-per-module -target es2015 -Xphases-to-dump-after
   <tr><td><code>problems</code></td><td>Compiler diagnostics, unknown-argument warnings; the only count badge (<code>▲1</code>, <code>✖2</code>)</td><td>Always</td><td>Always</td><td>List; <kbd>Enter</kbd> jumps to the source</td></tr>
   <tr><td><code>meta</code></td><td><code>result.json</code>, the exact command lines (<code>:cmd</code>)</td><td>Show all outputs</td><td>Always</td><td>JSON / shell text, copyable for bug reports</td></tr>
 </table>
-<p>Rows carry no size or count; hovering a row shows them (<code>main.mjs · 1.3 KB · 40 lines</code>, <code>dce · kept 214 · removed 3 891</code>). The sort order is by name or by size (<code>:sort size</code>). Every row has a stable address that is shared by the tree, the <kbd>⌘</kbd><kbd>P</kbd> palette, comparison mode and <code>--emit</code>, for example <code>js:main/main.mjs</code>, <code>ir:main.kt@InlineFunctionsLowering</code>, <code>run:stdout</code>, with an optional version prefix for other folders (<code>2.2.20/js:main/main.mjs</code>).</p>
+<p>Rows carry no size or count; hovering a row shows them (<code>main.mjs · 1.3 KB · 40 lines</code>, <code>dce · kept 214 · removed 3 891</code>). The sort order is by name or by size (<code>:sort size</code>). Every row has a stable address that is shared by the tree, the <kbd>⌘</kbd><kbd>P</kbd> palette, comparison mode and the future headless results (§11.10), for example <code>js:main/main.mjs</code>, <code>ir:main.kt@InlineFunctionsLowering</code>, <code>run:stdout</code>, with an optional version prefix for other folders (<code>2.2.20/js:main/main.mjs</code>).</p>
 
 
 <h3 id="ui-open">11.4 The ⌘P palette: one popup for outputs, sections and commands</h3>
@@ -998,7 +1002,7 @@ kotlinc-js -Xir-produce-js -Xir-per-module -target es2015 -Xphases-to-dump-after
   <tr><th>Typed</th><th>Searches</th></tr>
   <tr><td>plain text</td><td>Every output of the current compiler (also those hidden by the default tree view), IR phases per file, DCE declarations, run output and the snippet's own <code>// FILE:</code> sections and lines</td></tr>
   <tr><td><code>&gt;</code></td><td>Commands: every menu action, with its shortcut</td></tr>
-  <tr><td><code>:</code></td><td>klab commands (<code>:compare 2.2.20</code>, <code>:dce why …</code>, <code>:args</code>, <code>:cmd</code>, <code>:compiler</code>, <code>:refresh</code>), with history and completion; the same syntax as the plain <code>--watch</code> prompt</td></tr>
+  <tr><td><code>:</code></td><td>klab commands (<code>:compare 2.2.20</code>, <code>:dce why …</code>, <code>:args</code>, <code>:cmd</code>, <code>:compiler</code>, <code>:refresh</code>), with history and completion</td></tr>
 </table>
 <p class="mock-note">Picking an entry opens it in the right viewer at the right place; a DCE entry, for example, opens the DCE browser on that declaration. Outputs of other compiler versions are included when the query starts with the version (<code>2.2.20 main.mjs</code>). Rows show no sizes or badges. Phase and file names are illustrative.</p>
 
@@ -1107,7 +1111,7 @@ kotlinc-js -Xir-produce-js -Xir-per-module -target es2015 -Xphases-to-dump-after
     <div class="statusbar"><span><span class="ok-t">✔</span> local 0.5 s · <span class="ok-t">✔</span> 2.2.20 1.9 s</span><span class="warn-t">▲1</span><span class="grow"></span><span>change 1/6</span><span class="ok-t" title="workers warm">⚙</span></div>
   </div>
 </div>
-<p class="mock-note"><b>Layout:</b> comparison mode (<b>Compare with…</b> on an output or a version, <code>--compare=local,2.2.20</code> or <code>:compare 2.2.20</code>), with the viewer maximized to side by side. It compares two version folders; the tree merges them and lists only what differs. The tree shows, per output, whether the two compilers differ: JS files, IR phases (<code>●</code> differs / <code>○</code> same), DCE counts, stdout. Both compilers get the same snippet, <code>KOTLINC_ARGS</code> included. Arguments unknown to one of them (<code>-Xfoo unknown to 2.2.20 (ignored)</code>) are reported per side in <code>problems</code>, behind the <code>▲1</code>. "What did my branch change compared to the release?" becomes one command instead of a box test plus a manual diff. The content is illustrative.</p>
+<p class="mock-note"><b>Layout:</b> comparison mode (<b>Compare with…</b> on an output or a version, or <code>:compare 2.2.20</code>), with the viewer maximized to side by side. It compares two version folders; the tree merges them and lists only what differs. The tree shows, per output, whether the two compilers differ: JS files, IR phases (<code>●</code> differs / <code>○</code> same), DCE counts, stdout. Both compilers get the same snippet, <code>KOTLINC_ARGS</code> included. Arguments unknown to one of them (<code>-Xfoo unknown to 2.2.20 (ignored)</code>) are reported per side in <code>problems</code>, behind the <code>▲1</code>. "What did my branch change compared to the release?" becomes one command instead of a box test plus a manual diff. The content is illustrative.</p>
 
 <h3 id="ui-completion">11.8 Completion &amp; diagnostics in a multi-module snippet</h3>
 <div class="term">
@@ -1131,7 +1135,7 @@ kotlinc-js -Xir-produce-js -Xir-per-module -target es2015 -Xphases-to-dump-after
     <div class="statusbar"><span class="err-t">✖ 1</span><span class="grow"></span><span>main.kt:4:30</span><span class="ok-t" title="worker warm · completion: Analysis API (kotlin-alpha), JS platform">⚙</span></div>
   </div>
 </div>
-<p class="mock-note"><b>Layout:</b> SOURCE maximized, popover over the editor. The snippet has unsaved changes, so its title is followed by <code>●</code>; the live error appears as a wavy underline plus an inline hint, and the full message (<code>Cannot access 'fun secret(): Int': it is internal in module 'lib'</code>) is in the hover card. Completion and the "internal" error are correct only because klab knows that <code>main</code> and <code>lib</code> are separate modules. An external editor that sees one plain <code>.kt</code> file can't know that. That's the main argument for the built-in editor plus <code>klab lsp</code>.</p>
+<p class="mock-note"><b>Layout:</b> SOURCE maximized, popover over the editor. The snippet has unsaved changes, so its title is followed by <code>●</code>; the live error appears as a wavy underline plus an inline hint, and the full message (<code>Cannot access 'fun secret(): Int': it is internal in module 'lib'</code>) is in the hover card. Completion and the "internal" error are correct only because klab knows that <code>main</code> and <code>lib</code> are separate modules. An external editor that sees one plain <code>.kt</code> file can't know that. That's the main argument for the built-in editor.</p>
 
 <h3 id="ui-directives">11.9 Directive and flag completion (syntactic, available from day one)</h3>
 <div class="term">
@@ -1156,42 +1160,21 @@ kotlinc-js -Xir-produce-js -Xir-per-module -target es2015 -Xphases-to-dump-after
 </div>
 <p class="mock-note">The same completion engine covers directive names, the arguments in <code>KOTLINC_ARGS</code> (from the active compiler's <code>-X</code> help, so they always match its version), <code>LANGUAGE:</code> features and phase names. No LSP will ever offer these, and they cost almost nothing to build. Phase names come from <code>-Xlist-phases</code>, cached per compiler snapshot; the ones shown are placeholders.</p>
 
-<h3 id="ui-headless">11.10 Headless / agent mode</h3>
-<div class="two-col-term">
-<div class="term">
-  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh</span></div>
-  <div class="screen"><pre><span class="ok-t">$</span> klab js - --json --emit js:main,dce &lt;&lt;'KT'
-<span class="c">// KOTLINC_ARGS: -Xir-per-module -target es2015 -Xir-dce-print-reachability-info</span>
-fun main() { val l = {}; l() }
-KT
-<span class="dim">{</span>
-  <span class="acc-t">"status"</span>: <span class="s">"ok"</span>,
-  <span class="acc-t">"compiler"</span>: { <span class="acc-t">"id"</span>: <span class="s">"dist:kotlin-alpha@5c1e"</span>, <span class="acc-t">"version"</span>: <span class="s">"2.5.255-SNAPSHOT"</span>,
-                <span class="acc-t">"source"</span>: <span class="s">"~/Work/kotlin/kotlin-alpha/dist/kotlinc"</span>, <span class="acc-t">"outdated"</span>: <span class="k">false</span> },
-  <span class="acc-t">"compilerArgs"</span>: { <span class="acc-t">"klib"</span>: [<span class="dim">…</span>], <span class="acc-t">"link"</span>: [<span class="dim">…</span>] },
-  <span class="acc-t">"diagnostics"</span>: [],
-  <span class="acc-t">"run"</span>: { <span class="acc-t">"exitCode"</span>: <span class="n">0</span>, <span class="acc-t">"stdout"</span>: <span class="s">""</span> },
-  <span class="acc-t">"artifacts"</span>: { <span class="acc-t">"js:main"</span>: <span class="s">"…/out/dist-kotlin-alpha/js/main.mjs"</span>,
-                 <span class="acc-t">"dce"</span>: <span class="s">"…/out/dist-kotlin-alpha/dce.txt"</span> },
-  <span class="acc-t">"inline"</span>: { <span class="acc-t">"js:main"</span>: <span class="s">"function main$lambda() {…"</span> },
-  <span class="acc-t">"timingsMs"</span>: { <span class="acc-t">"klib"</span>: <span class="n">142</span>, <span class="acc-t">"link"</span>: <span class="n">388</span>, <span class="acc-t">"run"</span>: <span class="n">61</span> }
-<span class="dim">}</span></pre></div>
-</div>
-<div class="term">
-  <div class="titlebar"><i></i><i></i><i></i><span class="t">zsh — plain watch mode</span></div>
-  <div class="screen"><pre><span class="ok-t">$</span> klab js lambda.kt --watch --plain
-<span class="dim">compiler: dist:kotlin-alpha 2.5.255-SNAPSHOT (warm)</span>
-<span class="ok-t">✔</span> compiled  530 ms  out: hi
-<span class="ok-t">✔</span> compiled  410 ms  out: hi\n3
-<span class="err-t">✖</span> failed    main.kt:5:9: error: Unresolved reference 'sun'.
-<span class="ok-t">✔</span> compiled  402 ms  out: hi\n3
-<span class="dim">klab&gt;</span> :args +-target es2015
-<span class="dim">KOTLINC_ARGS in lambda.kt: -Xir-per-module -target es2015</span>
-<span class="ok-t">✔</span> compiled  415 ms  out: hi\n3
-<span class="dim">klab&gt;</span> <span class="cur"> </span></pre></div>
-</div>
-</div>
-<p class="mock-note">The JSON <code>"artifacts"</code> keys use the same addresses as the OUTPUTS tree (§11.3), so <code>--emit js:main/main.mjs,ir:main.kt@Inline…</code> picks exactly what the tree shows. The compiler arguments come from the snippet's <code>KOTLINC_ARGS</code> line, here on stdin; each line of the watch output replaces the previous result. Errors are printed as <code>file:line:col: message</code>, so any editor's error list or an IDE "External Tool" can parse them. The JSON schema is versioned (<code>"schema": 1</code>) so agents can rely on it. With <code>--compare</code>, the JSON has one result per compiler plus a <code>"diff"</code> object.</p>
+<h3 id="ui-headless">11.10 Headless mode (future)</h3>
+<p>There is no sketch for it on purpose: <code>klab --headless</code> (§13) has no UI of its own. It runs the same workbench without a window, and a UI agent sees exactly what the window would show. An illustrative result of a "compile" action, with outputs addressed like the OUTPUTS tree (§11.3):</p>
+<pre><code>{
+  "schema": 1,
+  "status": "ok",
+  "compiler": { "id": "dist:kotlin-alpha@5c1e", "version": "2.5.255-SNAPSHOT",
+                "source": "~/Work/kotlin/kotlin-alpha/dist/kotlinc", "outdated": false },
+  "compilerArgs": { "klib": ["…"], "link": ["…"] },
+  "diagnostics": [],
+  "run": { "exitCode": 0, "stdout": "" },
+  "outputs": { "js:main/main.mjs": "…/out/dist-kotlin-alpha/js/main.mjs",
+               "dce": "…/out/dist-kotlin-alpha/dce.txt" },
+  "timingsMs": { "klib": 142, "link": 388, "run": 61 }
+}</code></pre>
+<p>The keys use the same addresses as the OUTPUTS tree, so <code>js:main/main.mjs</code> or <code>ir:main.kt@Inline…</code> picks exactly what the tree shows, and the compiler arguments come from the snippet's <code>KOTLINC_ARGS</code> lines. The protocol and its schema are open (§21).</p>
 
 <h3 id="ui-editing">11.11 Keys, menus and the palette</h3>
 <p>The editor stays <b>modeless</b>: typing inserts text, and the usual desktop editing keys work (<kbd>⌘</kbd><kbd>Z</kbd>, <kbd>⌥</kbd>+arrows by word, <kbd>⇧</kbd>+arrows to select, <kbd>⌘</kbd><kbd>/</kbd> to comment). What replaces the terminal's nano bar is the normal desktop trio: a <b>menu bar</b> (klab · File · Edit · View · Compile · Go · Window · Help), <b>tooltips</b> on every button, and the <b><kbd>⌘</kbd><kbd>P</kbd> palette</b>, where <code>&gt;</code> lists every action with its shortcut and <code>:</code> takes klab commands (§11.4).</p>
@@ -1302,7 +1285,6 @@ KT
 <ul>
   <li><b>Theme as data:</b> one <code>Theme</code> (<code>kw</code>, <code>fn</code>, <code>str</code>, <code>dim</code>, <code>accent</code>, <code>sel</code>, <code>err</code>, …) keyed exactly like the <code>--t-*</code> variables of these mockups, so the HTML sketches and the app can't drift apart. Themes load from TOML.</li>
   <li><b>What goes away:</b> the <code>Capabilities</code> struct (truecolor, undercurl, Nerd Font, OSC 8), the <code>ascii</code> icon fallback and the box-drawing font pitfalls. Wide characters, ligatures and HiDPI are handled by the text system.</li>
-  <li><b>What stays:</b> <code>NO_COLOR</code> and no styling for the headless CLI (<code>--json</code>, <code>--plain</code>).</li>
   <li><b>Caveat:</b> accessibility in GPUI is still limited (screen readers especially). This matters less for a personal compiler lab, but it's worth tracking upstream.</li>
 </ul>
 
@@ -1329,19 +1311,19 @@ val session = buildStandaloneAnalysisAPISession {
 }
 // complete(file, offset): scope symbols at caret + members of receiver type (analyze(ktFile) { … })</code></pre>
 <div class="callout warn">The standalone Analysis API is internal and changes often. That's acceptable only because klab loads it at <b>exactly the same version</b> as the compiler (for a local build, the matching <code>install</code> publication, if the repo publishes it there; check this in the spike). Keep the protocol to Rust tiny (<code>complete</code>, <code>diagnostics</code>, <code>hover</code>) so the churn stays inside the worker. For release compilers there's no matching stable artifact, so completion falls back to syntactic (C), or to dev-repo Analysis API artifacts of exactly the same version where they exist.</div>
-<h4><code>klab lsp</code></h4>
-<p>The same mapping layer plus intelligence, exposed as an LSP server over snippet files. External editors with LSP support (VS Code, Zed, Helix, …) then get correct multi-module completion too. This is the escape hatch for anyone who prefers their own editor.</p>
+<h4>An LSP server (later, optional)</h4>
+<p>The same mapping layer plus intelligence, exposed as an LSP server over snippet files (started from the app or by the future headless server, not as a <code>klab</code> subcommand). External editors with LSP support (VS Code, Zed, Helix, …) then get correct multi-module completion too. This is the escape hatch for anyone who prefers their own editor.</p>
 
 <!-- ============================================================ -->
-<h2 id="agent">13. Agent / non-interactive mode</h2>
+<h2 id="agent">13. Headless mode for UI agents (future)</h2>
+<p>Not implemented yet. <code>klab --headless</code> will start a <b>headless server</b>: the same workbench (snippet document, compiler selection, OUTPUTS, viewers, <kbd>⌘</kbd><kbd>P</kbd> actions) without a window, driven over a protocol by UI agents.</p>
 <ul>
-  <li><b>Same engine, no window:</b> <code>--json</code> never opens the app and has no colours, and the exit code reflects the compile and run result (<code>0</code> ok, <code>1</code> compile error, <code>2</code> runtime failure or <code>box() != "OK"</code>, <code>3</code> klab or environment error).</li>
-  <li><b>Inputs:</b> a file, <code>-e</code> or stdin (<code>klab js - --json &lt; snippet.kt</code>).</li>
-  <li><b><code>--emit</code></b> selects which artifacts are inlined in the JSON (agents have limited context), for example <code>js:main</code>, <code>ir:after=Phase:file=main.kt</code>, <code>dce:why=foo</code>.</li>
-  <li><b>Daemon:</b> <code>klab daemon start</code> keeps the worker warm, so agent calls take about 0.5 s instead of 5 s.</li>
-  <li><b>Safety:</b> never builds the compiler; reports <code>"outdated": true</code> when <code>dist</code> changed after the daemon's snapshot, and <code>--refresh</code> picks it up. Runs Node with a timeout (default 10 s).</li>
-  <li><b>Pinned compilers:</b> <code>--compiler=2.2.20</code> makes agent runs reproducible on any machine, even without the monorepo; <code>--offline</code> forbids downloads and fails if the compiler isn't cached.</li>
-  <li><b>Docs for agents:</b> <code>klab --help-agent</code> prints a compact, prompt-friendly description of the commands and the JSON schema.</li>
+  <li><b>Same model, no window:</b> every action an agent can take is a UI action (open a snippet, edit it, <kbd>⌘</kbd><kbd>S</kbd> run, <code>:compiler</code>, <code>:compare</code>, <code>:refresh</code>, open an output, <i>Why is this kept?</i>). Nothing exists only in headless mode, so features are designed and tested in the window first.</li>
+  <li><b>Stable addresses:</b> outputs are read by their OUTPUTS-tree addresses (§11.3), with a versioned schema (§11.10).</li>
+  <li><b>Warm workers:</b> the server lives as long as the agent session, so compiles stay as fast as in the window.</li>
+  <li><b>Safety:</b> never builds the compiler; reports <code>"outdated": true</code> when <code>dist</code> changed after the daemon's snapshot, and the refresh action picks it up. Runs Node with a timeout (default 10 s).</li>
+  <li><b>Pinned compilers:</b> <code>// KLAB_COMPILER: 2.2.20</code> makes agent runs reproducible on any machine, even without the monorepo.</li>
+  <li><b>Open:</b> the transport (stdio, a local socket, or the existing gRPC stack), the exact action set and how an agent attaches to a running window are open questions (§21).</li>
 </ul>
 
 <!-- ============================================================ -->
@@ -1354,8 +1336,7 @@ val session = buildStandaloneAnalysisAPISession {
       <li><b>engine</b>: <code>KOTLINC_ARGS</code> step routing and owned arguments (<code>outputs.toml</code>), pipeline, one output folder per compiler and its index</li>
       <li><b>views</b>: outputs index (OUTPUTS tree, the <code>⌘P</code> palette, stable artifact addresses), viewers (code, map, IR, DCE, run, problems), diff models (IR phases, compiler comparison)</li>
       <li><b>app</b> (<code>klab-app</code>, GPUI Kit): workbench panels, OUTPUTS tree, viewer tabs, klab's own editor element, the <code>⌘P</code> palette, popovers, hover cards, theme</li>
-      <li><b>cli</b> (<code>klab</code>): clap, headless only: <code>--json</code>, <code>--plain</code>, <code>--watch</code>; launches <code>klab-app</code> for interactive use</li>
-      <li><b>lsp</b> (later): <code>klab lsp</code></li>
+      <li><b>launcher</b> (<code>klab</code>): clap, no subcommands; opens the workbench; <code>--headless</code> reserved for the future agent server (§13)</li>
     </ul>
   </div>
   <div class="box jvm"><h4>klab-worker (JVM)</h4>
@@ -1378,16 +1359,15 @@ val session = buildStandaloneAnalysisAPISession {
   </div>
 </div>
 <p class="legend meta">Process boundaries: Rust ⇄ worker over JSON-RPC on stdio (one worker per <code>CompilerId</code>, plus one per analysis session if needed); Rust ⇄ Node as a child process per run.</p>
-<div class="callout"><b>UI-agnostic core.</b> Everything except <code>klab-app</code> is plain Rust with no GPUI types: the snippet and editor model (rope, selections, sections, undo), the outputs index, diffs and source-map lookups. Platform services sit behind small traits: a <code>DaemonClient</code> (local process today, WebSocket for a hosted version), storage, clipboard and "run JS". The CLI and the app share the same engine, and <code>klab-core</code> is kept compiling for <code>wasm32-unknown-unknown</code>, so the GPUI web target stays a cheap option (§20, step 9).</div>
+<div class="callout"><b>UI-agnostic core.</b> Everything except <code>klab-app</code> is plain Rust with no GPUI types: the snippet and editor model (rope, selections, sections, undo), the outputs index, diffs and source-map lookups. Platform services sit behind small traits: a <code>DaemonClient</code> (local process today, WebSocket for a hosted version), storage, clipboard and "run JS". The window and the future headless server share the same engine, and <code>klab-core</code> is kept compiling for <code>wasm32-unknown-unknown</code>, so the GPUI web target stays a cheap option (§20, step 10).</div>
 <h3>Rust crate layout (cargo workspace)</h3>
 <pre><code>klab/
 ├─ crates/
-│  ├─ klab-app/        # `klab` binary: GPUI Kit workbench (desktop; web entry point later), headless json/plain/watch output
+│  ├─ klab-app/        # `klab` binary: GPUI Kit workbench (desktop; web entry point later); `--headless` agent server later
 │  ├─ klab-core/       # project + editor model, directives, outputs.toml, pipeline (no UI, no GPUI)
 │  ├─ klab-providers/  # DistReader, MavenReader, downloads, snapshots, version gate
 │  ├─ klab-worker-client/  # spawn, JSON-RPC, restart on refresh
-│  ├─ klab-views/      # DCE graph parser, IR dump splitter, source map index, diffs
-│  └─ klab-lsp/        # later
+│  └─ klab-views/      # DCE graph parser, IR dump splitter, source map index, diffs
 └─ worker/             # Kotlin/Java, built to klab-worker.jar (embedded via include_bytes!)</code></pre>
 
 <!-- ============================================================ -->
@@ -1449,19 +1429,18 @@ message CompileResponse {
 <h2 id="stack">16. Tech stack</h2>
 <table>
   <tr><th>Concern</th><th>Choice</th><th>Notes</th></tr>
-  <tr><td>CLI parsing</td><td><code>clap</code> (derive)</td><td>No compile flags on the command line; those live in <code>KOTLINC_ARGS</code></td></tr>
+  <tr><td>Launcher arguments</td><td><code>clap</code> (derive)</td><td>No subcommands; only <code>--port</code> and the reserved <code>--headless</code>. Compile flags live in <code>KOTLINC_ARGS</code></td></tr>
   <tr><td>Async runtime</td><td><code>tokio</code></td><td>Worker I/O, debounce, Node processes, snippet watching</td></tr>
   <tr><td>Desktop UI</td><td><b>GPUI Kit</b> (<code>gpui-kit</code>, which pins a matching <code>gpui-pre</code> snapshot of Zed's GPUI)</td><td>Dock, tabs, tree, table, popovers, menus, theme (§11). Lives only in <code>klab-app</code>; pin the version and upgrade on purpose</td></tr>
   <tr><td>Editor</td><td>klab's own GPUI element over <code>ropey</code></td><td>Modeless; shaped visible lines only, <code>TextRun</code>s from tree-sitter, wavy diagnostics, IME through GPUI's input handler. GPUI Kit's code editor is a reference and a stopgap</td></tr>
   <tr><td>Clipboard, windows, menus</td><td>GPUI platform layer</td><td>System clipboard, native menu bar on macOS, file dialogs</td></tr>
   <tr><td>Highlighting / parsing</td><td><code>tree-sitter</code> + <code>tree-sitter-kotlin</code>, <code>tree-sitter-javascript</code></td><td>Incremental; JS pane highlighting too</td></tr>
-  <tr><td>File watching</td><td><code>notify</code> (+ <code>notify-debouncer-full</code>)</td><td><code>--watch</code> on the snippet file only (the compiler is never watched)</td></tr>
+  <tr><td>File watching</td><td><code>notify</code> (+ <code>notify-debouncer-full</code>)</td><td>Reload the open snippet file when it changes on disk (the compiler is never watched)</td></tr>
   <tr><td>Source maps</td><td><code>sourcemap</code></td><td>Caret linking, map viewer, hover origins, <code>⌥⌘J</code> across per-file outputs</td></tr>
   <tr><td>Diffs</td><td><code>similar</code></td><td>IR phase diffs and compiler comparison</td></tr>
   <tr><td>Serialization</td><td><code>serde</code>, <code>serde_json</code>, <code>toml</code></td><td>Protocol, config, <code>result.json</code></td></tr>
   <tr><td>Shell-like splitting</td><td><code>shell-words</code></td><td><code>:args</code>, <code>KOTLINC_ARGS</code></td></tr>
   <tr><td>Fuzzy search</td><td><code>nucleo</code> or <code>fuzzy-matcher</code></td><td>The <code>⌘P</code> palette (outputs, <code>&gt;</code> commands, <code>:</code> klab commands), phase picker</td></tr>
-  <tr><td>LSP</td><td><code>lsp-types</code> + <code>tower-lsp</code> / <code>async-lsp</code></td><td>Later</td></tr>
   <tr><td>Paths</td><td><code>directories</code></td><td>XDG-style config and cache</td></tr>
   <tr><td>Compiler downloads</td><td><code>reqwest</code> + <code>zip</code> + <code>sha2</code> + <code>indicatif</code></td><td>Release ZIPs, checksums, progress bar; <code>coursier</code> as a stopgap for dev builds</td></tr>
   <tr><td>Versions</td><td>Small custom parser (handles <code>-dev-</code>, <code>-SNAPSHOT</code>, <code>-Beta</code>)</td><td>2.0+ gate, per-version <code>outputs.toml</code> overrides</td></tr>
@@ -1477,7 +1456,7 @@ message CompileResponse {
   <tr><td><b>Require <code>dist</code> / <code>install</code> output</b></td><td>Standard artifacts; same code path as releases; portable</td><td><code>dist</code> repacks <code>kotlin-compiler.jar</code> after each change</td><td><b>Yes</b> (§5)</td></tr>
   <tr><td>Hot reload of the compiler (file watcher)</td><td>No manual step</td><td>Debounce on half-written JARs, classloader leaks, surprises mid-session</td><td>No; manual refresh (<kbd>Ctrl</kbd>+<kbd>R</kbd>)</td></tr>
   <tr><td>Local builds only</td><td>Fewer moving parts</td><td>No "was it already like this in the release?"; useless without the monorepo</td><td>No; providers (§6)</td></tr>
-  <tr><td>Support pre-2.0 / the legacy JS backend</td><td>Wider history</td><td>Two backends, K1 branches, different flags and stdlib format</td><td>No; 2.0+ only, <code>--force</code> escape hatch</td></tr>
+  <tr><td>Support pre-2.0 / the legacy JS backend</td><td>Wider history</td><td>Two backends, K1 branches, different flags and stdlib format</td><td>No; 2.0+ only, <code>:compiler!</code> escape hatch</td></tr>
   <tr><td>Run through box-test infrastructure</td><td>Exact test semantics</td><td>Gradle configuration on every run (tens of seconds)</td><td>No; <code>export-box</code> instead</td></tr>
   <tr><td>Everything in Kotlin (one JVM process)</td><td>No IPC, compiler in-process</td><td>Doesn't meet the "practise Rust" goal (Compose Desktop would be the UI)</td><td>No (valid if speed of delivery wins)</td></tr>
   <tr><td>GraalVM native image of the compiler</td><td>Instant start</td><td>Reflection-heavy, churns with every build</td><td>No</td></tr>
@@ -1485,9 +1464,9 @@ message CompileResponse {
   <tr><td>Revision history with diffs between compiles</td><td>Answers "what did my edit change?"</td><td>Storage, a timeline, baselines in every view; most questions are about the current output</td><td>No, for now: each compile replaces the previous one</td></tr>
   <tr><td>klab's own flag names (<code>--per-module</code>, <code>--ir-dump</code>) mapped to compiler arguments</td><td>Shorter to type</td><td>A second vocabulary to learn and keep in sync with every compiler version; hides what the compiler really gets</td><td>No; the real arguments, with completion from the compiler's <code>-X</code> help</td></tr>
   <tr><td>Compile flags as CLI options or toolbar toggles</td><td>Quick to toggle</td><td>The snippet alone doesn't say how it was compiled; copies, shared snippets and agent runs lose the flags</td><td>No; real compiler arguments in <code>// KOTLINC_ARGS:</code> in the snippet (§8)</td></tr>
-  <tr><td>External <code>$EDITOR</code> only</td><td>Your own editor</td><td>Doesn't understand virtual files and modules</td><td>Escape hatch (<code>:edit</code>), plus <code>klab lsp</code></td></tr>
+  <tr><td>External <code>$EDITOR</code> only</td><td>Your own editor</td><td>Doesn't understand virtual files and modules</td><td>Escape hatch (<code>:edit</code>)</td></tr>
   <tr><td>Modal built-in editor</td><td>Fewer keystrokes for power users</td><td>Learning curve, hidden modes, key conflicts (e.g. <kbd>Ctrl</kbd>+<kbd>R</kbd>)</td><td>No; modeless editor with standard desktop keys</td></tr>
-  <tr><td>Terminal UI (ratatui + crossterm)</td><td>One binary, works over SSH and in tmux</td><td>Cell grid: no pane-limited selection without mouse capture, OSC 52 clipboard, undercurl and font detection, Meta-key problems on macOS; the sketches could only be approximated</td><td>No; the CLI stays headless (<code>--plain</code>, <code>--json</code>) for SSH and agents</td></tr>
+  <tr><td>Terminal UI (ratatui + crossterm)</td><td>One binary, works over SSH and in tmux</td><td>Cell grid: no pane-limited selection without mouse capture, OSC 52 clipboard, undercurl and font detection, Meta-key problems on macOS; the sketches could only be approximated</td><td>No; desktop window</td></tr>
   <tr><td>egui / eframe</td><td>Stable releases, fast builds, good docs</td><td>Immediate mode redraws need a manual layout cache for big files; no wavy underlines; less crisp text</td><td>Fallback if GPUI churn hurts too much (the core has no UI types)</td></tr>
   <tr><td>Tauri + Monaco (web UI)</td><td>Reuses the HTML sketches, a real code editor and diff for free</td><td>The UI is TypeScript, not Rust</td><td>No</td></tr>
   <tr><td><b>GPUI Kit desktop app</b></td><td>Zed-grade text rendering and performance, dock / tabs / tree out of the box, full control over a custom editor, a web target</td><td>Pre-1.0 API, thin docs, heavy builds</td><td><b>Yes</b> (§11, §16)</td></tr>
@@ -1510,35 +1489,36 @@ message CompileResponse {
   <tr><th>Risk</th><th>Impact</th><th>Mitigation</th></tr>
   <tr><td>CLI flags and phase names change</td><td>Features silently stop working</td><td><code>outputs.toml</code>, runtime discovery (<code>-Xlist-phases</code>, <code>-X</code> help), passthrough, prominent unknown-flag warnings</td></tr>
   <tr><td>Linking moves out of the "compile" operation (in the Build Tools API, <code>-Xir-produce-js</code> and <code>-Xinclude</code> are restricted for compile operations starting with 2.6.0)</td><td>Step 2 breaks on future versions</td><td>Put the link step behind one <code>Linker</code> trait in Rust and one method in the worker; switch to a dedicated entry point when it appears</td></tr>
-  <tr><td>Forgot to run <code>dist</code> after a change</td><td>Testing an old compiler</td><td>"Outdated" hint when <code>dist</code> differs from the snapshot; compiler id, version and <code>build.txt</code> shown in the compiler chip's tooltip and the JSON. klab can't know about sources you haven't built, by design</td></tr>
+  <tr><td>Forgot to run <code>dist</code> after a change</td><td>Testing an old compiler</td><td>"Outdated" hint when <code>dist</code> differs from the snapshot; compiler id, version and <code>build.txt</code> shown in the compiler chip's tooltip (and later in headless results). klab can't know about sources you haven't built, by design</td></tr>
   <tr><td><code>dist</code> is slower than compiling only <code>cli-js</code></td><td>Longer compiler edit → try loop</td><td>Measure in the spike; use <code>install</code> if faster; the snippet loop itself stays warm</td></tr>
   <tr><td><code>dist</code> rewrites JARs while the daemon runs</td><td>Crashes mid-compile</td><td>Load from a hard-linked or copied snapshot, never from <code>dist/</code> directly</td></tr>
   <tr><td>Stdlib klib out of sync with the compiler</td><td>Klib ABI errors</td><td>Always take both from the same <code>dist</code> / <code>install</code> output, in the same snapshot</td></tr>
   <tr><td>Analysis API churn</td><td>Completion breaks</td><td>Fall back to syntactic completion automatically; keep the protocol tiny</td></tr>
   <tr><td>IR dumps are huge</td><td>Disk and slowness</td><td>Dump only the requested phases by default; "all phases" is opt-in; only the last run is kept on disk</td></tr>
   <tr><td>Compiler writes to <code>System.out</code></td><td>Corrupts the protocol</td><td>A separate protocol channel; per-request stdout capture</td></tr>
-  <tr><td>Memory: one warm worker per compiler, plus analysis</td><td>2–4 GB RAM (more in comparison mode)</td><td>Shut down idle workers; <code>klab daemon status</code></td></tr>
+  <tr><td>Memory: one warm worker per compiler, plus analysis</td><td>2–4 GB RAM (more in comparison mode)</td><td>Shut down idle workers; worker state in the status line and <code>:compilers</code></td></tr>
   <tr><td>Flags differ between the two sides of a comparison</td><td>Misleading diffs</td><td>Resolve flags per compiler version; report flags unknown to one side next to the diff</td></tr>
   <tr><td>Dev builds aren't available as ZIPs</td><td>Harder downloads</td><td>Start with release ZIPs; <code>coursier</code> as a stopgap; a minimal POM resolver later</td></tr>
   <tr><td>Newer compilers require a newer JDK</td><td>Worker fails to start</td><td><code>min_java</code> per resolved compiler; pick <code>JAVA_HOME</code> from <code>klab.toml</code> or <code>/usr/libexec/java_home</code></td></tr>
   <tr><td>GPUI / GPUI Kit API churn</td><td>Upgrades break the app</td><td>Pin <code>gpui-kit</code>; upgrade on purpose; keep GPUI types inside <code>klab-app</code> so the core never breaks; egui as a fallback</td></tr>
   <tr><td>A custom editor element is real work</td><td>The editor lags behind the rest</td><td>Start from GPUI's <code>input</code> example and GPUI Kit's editor; shape only visible lines; GPUI Kit's editor as a stopgap</td></tr>
-  <tr><td>Someone points klab at a pre-2.0 compiler</td><td>Broken pipeline</td><td>Explicit version gate with a clear error; <code>--force</code> to bypass</td></tr>
+  <tr><td>Someone points klab at a pre-2.0 compiler</td><td>Broken pipeline</td><td>Explicit version gate with a clear error; <code>:compiler!</code> to bypass</td></tr>
 </table>
 
 <!-- ============================================================ -->
 <h2 id="roadmap">20. Roadmap</h2>
 <div class="roadmap">
   <div class="step" data-n="0"><b>Spike (1–2 evenings)</b><span class="meta">By hand: run <code>K2JSCompiler</code> twice (klib, then link) from <code>dist/kotlinc/lib</code> with a shell script, run the result with Node, and time an incremental <code>./gradlew dist</code> vs <code>install</code>. This confirms every assumption in this report.</span></div>
-  <div class="step" data-n="1"><b><code>DistReader</code></b><span class="meta"><code>--compiler=local</code> / <code>dist:</code> / <code>path:</code>, checkout auto-detection, the "no dist" error, version from <code>build.txt</code>.</span></div>
-  <div class="step" data-n="2"><b><code>klab js FILE --json</code> (cold JVM)</b><span class="meta">Directive parser (FILE, MODULE, KOTLINC_ARGS), materialization, two-step pipeline, Node run, <code>result.json</code>, output folder per compiler. Agents can use it from this point.</span></div>
-  <div class="step" data-n="3"><b>Release provider + version gate</b><span class="meta">Download the GitHub release ZIP, compiler cache, <code>klab compilers</code>, 2.0+ check. An hour or two of work, and klab becomes testable without a local build.</span></div>
-  <div class="step" data-n="4"><b>Warm worker + <code>--watch --plain</code></b><span class="meta">JSON-RPC worker, one per <code>CompilerId</code>; snapshot cache, manual refresh (<kbd>Ctrl</kbd>+<kbd>R</kbd>, <code>:refresh</code>) and the "outdated" hint; <code>:cmd</code>, <code>:args</code>. Daemon for agents.</span></div>
+  <div class="step" data-n="1"><b><code>DistReader</code></b><span class="meta"><code>local</code> / <code>dist:</code> / <code>path:</code> specs, checkout auto-detection, the "no dist" error, version from <code>build.txt</code>.</span></div>
+  <div class="step" data-n="2"><b>Engine (cold JVM)</b><span class="meta">Directive parser (FILE, MODULE, KOTLINC_ARGS), materialization, two-step pipeline, Node run, <code>result.json</code>, output folder per compiler, driven from the window.</span></div>
+  <div class="step" data-n="3"><b>Release provider + version gate</b><span class="meta">Download the GitHub release ZIP, compiler cache, <code>:compilers</code>, 2.0+ check. An hour or two of work, and klab becomes testable without a local build.</span></div>
+  <div class="step" data-n="4"><b>Warm worker</b><span class="meta">One worker per <code>CompilerId</code>; snapshot cache, manual refresh (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>R</kbd>, <code>:refresh</code>) and the "outdated" hint; <code>:cmd</code>, <code>:args</code>.</span></div>
   <div class="step" data-n="5"><b>Desktop app v0 (GPUI Kit)</b><span class="meta">A 1–2 day spike first (dock + tree + tabs, a rope-backed editor element, scrolling the 88 KB stdlib). Then the §11.1 default experience: three fixed panels plus maximize, editor in the fixed SOURCE tab (unsaved <code>●</code>, dim directives, inline hints), the quiet OUTPUTS tree (js, ir, dce, run, problems; <i>Show all outputs</i>; <i>Other versions</i>) for all granularities, viewer tabs with preview and <i>follows caret</i>, the <code>⌘P</code> palette over all outputs and commands, the compile states without focus changes or dimming, one status line, <code>⌘S</code> run (optional debounce), syntactic completion for directives, compiler arguments and phases. Theme from the mockup palette, context menus, hover cards. The rearrangeable dock comes later, when it's needed.</span></div>
   <div class="step" data-n="6"><b>Inspection viewers</b><span class="meta">IR viewer (changed-phase markers per file; maximized: phase list + before/after diff), DCE viewer (why), map viewer, caret linking and <code>⌥⌘J</code> across per-file outputs, <i>mine only</i> folding.</span></div>
-  <div class="step" data-n="7"><b>Comparison mode</b><span class="meta"><code>--compare</code> and <code>:compare</code>, with side-by-side views for JS, IR and DCE; <code>MavenReader</code> for <code>m2:</code> and <code>dev:</code>.</span></div>
+  <div class="step" data-n="7"><b>Comparison mode</b><span class="meta"><b>Compare with…</b> and <code>:compare</code>, with side-by-side views for JS, IR and DCE; <code>MavenReader</code> for <code>m2:</code> and <code>dev:</code>.</span></div>
   <div class="step" data-n="8"><b>Analysis API intelligence</b><span class="meta">Live diagnostics and completion through the worker, multi-module aware (local compilers; syntactic fallback for releases).</span></div>
-  <div class="step" data-n="9"><b>Ecosystem</b><span class="meta"><code>klab lsp</code>, <code>export-box</code>, Wasm, and a <b>hosted web version</b>: the same GPUI Kit app built for the browser, with the daemon on a server behind <code>DaemonClient</code>.</span></div>
+  <div class="step" data-n="9"><b>Headless server for UI agents</b><span class="meta"><code>klab --headless</code> (§13): the workbench without a window, driven over a protocol.</span></div>
+  <div class="step" data-n="10"><b>Ecosystem</b><span class="meta">Export as box test, Wasm, possibly an LSP server, and a <b>hosted web version</b>: the same GPUI Kit app built for the browser, with the daemon on a server behind <code>DaemonClient</code>.</span></div>
 </div>
 
 <!-- ============================================================ -->
@@ -1547,7 +1527,8 @@ message CompileResponse {
   <li>Is there (or will there be) a stable linking entry point for Kotlin/JS that klab should target instead of <code>-Xir-produce-js</code>?</li>
   <li>How much of the DCE reachability output format is stable enough to parse? Possibly a small structured-output flag would be worth proposing upstream later. That would be an optional repo change, not a requirement.</li>
   <li>Which box-test directives matter most beyond FILE, MODULE and LANGUAGE (for example <code>IGNORE_BACKEND</code>, <code>JS_MODULE_KIND</code>, <code>EXPECTED_REACHABLE_NODES</code>)?</li>
-  <li>Should klab also support Wasm (<code>K2JSCompiler</code> covers Wasm too)? The architecture allows it: <code>klab wasm</code> with a different runner.</li>
+  <li>Should klab also support Wasm (<code>K2JSCompiler</code> covers Wasm too)? The architecture allows it: a Wasm target with a different runner.</li>
+  <li>Headless mode (§13): which transport (stdio, a local socket or the existing gRPC stack), which action set, and can an agent attach to an already open window instead of starting its own server?</li>
   <li>Editor: how long can GPUI Kit's code editor serve as a stopgap before klab's own element (rope, sections, source-map highlights) replaces it?</li>
   <li>Which release range should klab's own CI test against: every 2.x minor, or only the latest two plus the local snapshot?</li>
   <li>Dev builds: is <code>coursier</code> acceptable as an optional external dependency, or should klab resolve POMs itself from day one?</li>
@@ -1555,7 +1536,7 @@ message CompileResponse {
   <li>Is overwriting every compile enough, or will people want to keep one earlier run around (for example "pin this output") to compare against later?</li>
   <li>Hosted version: where do daemons run (per user or pooled), how are user snippets sandboxed, and is GPUI's web target (single canvas, WebGPU / WebGL2) good enough for the editor?</li>
 </ul>
-<p class="meta" style="margin-top:40px">Generated 2026-10-08, updated with compiler providers, the 2.0+ scope, the nano-like editor, the "standard artifacts only" model (<code>dist</code> / <code>install</code> required) and manual refresh; updated 2026-10-12 with a reworked UI section (§11: a workbench with an OUTPUTS tree for every artifact and a tabbed viewer, plus mouse selection and visual style); updated again on 2026-10-12: the UI is a GPUI Kit desktop app, the CLI stays headless, and the sketches are restyled as desktop windows (toolbar, dock, real tabs, menus, hover cards); updated again: no revisions (each compile replaces the last one), compile options in the snippet instead of CLI flags, SOURCE as a fixed dock tab, and the revision-diff sketch removed; updated again: no section strip in SOURCE, real compiler arguments in <code>// KOTLINC_ARGS:</code> instead of klab flags, and OUTPUTS grouped by compiler version folder; updated again: lower cognitive load (a quiet OUTPUTS tree, one status line, an unsaved <code>●</code> on the SOURCE tab, one <code>⌘P</code> palette, one highlight colour, inline hints, no automatic focus changes or dimming, fixed panels first, eight core keys) · klab research report · numbers marked as estimates and code samples marked as illustrative must be validated in the spike (roadmap step 0).</p>
+<p class="meta" style="margin-top:40px">Generated 2026-10-08, updated with compiler providers, the 2.0+ scope, the nano-like editor, the "standard artifacts only" model (<code>dist</code> / <code>install</code> required) and manual refresh; updated 2026-10-12 with a reworked UI section (§11: a workbench with an OUTPUTS tree for every artifact and a tabbed viewer, plus mouse selection and visual style); updated again on 2026-10-12: the UI is a GPUI Kit desktop app, the CLI stays headless, and the sketches are restyled as desktop windows (toolbar, dock, real tabs, menus, hover cards); updated again: no revisions (each compile replaces the last one), compile options in the snippet instead of CLI flags, SOURCE as a fixed dock tab, and the revision-diff sketch removed; updated again: no section strip in SOURCE, real compiler arguments in <code>// KOTLINC_ARGS:</code> instead of klab flags, and OUTPUTS grouped by compiler version folder; updated again: lower cognitive load (a quiet OUTPUTS tree, one status line, an unsaved <code>●</code> on the SOURCE tab, one <code>⌘P</code> palette, one highlight colour, inline hints, no automatic focus changes or dimming, fixed panels first, eight core keys); updated 2026-10-20: no subcommands, <code>--headless</code> reserved · klab research report · numbers marked as estimates and code samples marked as illustrative must be validated in the spike (roadmap step 0).</p>
 </main>
 </div>
 
