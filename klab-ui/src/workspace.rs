@@ -1,12 +1,16 @@
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::{
-    Root, TitleBar,
+    ActiveTheme as _, Root, TitleBar,
     dock::{ClosePanel, DockArea, DockLayout, DockSkin, Panel, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
 
 use crate::editor::KlabEditor;
 use crate::log::KlabLog;
+
+/// Fixed-tab marker (§5.4, §7): `◆` in `acc`, 9 px, 6 px before the label.
+const FIXED_TAB_GLYPH_SIZE: f32 = 9.;
+const FIXED_TAB_GLYPH_GAP: f32 = 6.;
 
 impl EventEmitter<PanelEvent> for KlabEditor {}
 
@@ -30,9 +34,24 @@ impl Panel for KlabEditor {
     fn title(
         &mut self,
         _window: &mut Window,
-        _cx: &mut gpui_kit::Context<Self>,
+        cx: &mut gpui_kit::Context<Self>,
     ) -> impl gpui_kit::IntoElement {
-        "main.kt"
+        let acc = cx.theme().primary;
+        div()
+            .flex()
+            .items_center()
+            .gap(px(FIXED_TAB_GLYPH_GAP))
+            .child(
+                div()
+                    .text_size(px(FIXED_TAB_GLYPH_SIZE))
+                    .text_color(acc)
+                    .child("◆"),
+            )
+            .child("SOURCE · main.kt")
+    }
+
+    fn inner_padding(&self, _cx: &App) -> bool {
+        false
     }
 }
 

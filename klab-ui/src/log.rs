@@ -15,7 +15,7 @@ impl KlabLog {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| {
             EditorState::new(window, cx)
-                .line_number(true)
+                .line_number(false)
                 .indent_guides(false)
                 .soft_wrap(true)
                 .default_value("")
@@ -55,6 +55,10 @@ impl Panel for KlabLog {
         _cx: &mut gpui_kit::Context<Self>,
     ) -> impl gpui_kit::IntoElement {
         "Log"
+    }
+
+    fn inner_padding(&self, _cx: &App) -> bool {
+        false
     }
 }
 
