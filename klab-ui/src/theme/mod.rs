@@ -5,16 +5,20 @@ pub mod fonts;
 use std::{rc::Rc, time::Duration};
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeSet};
-use gpui_kit::{App, FontFeatures, Styled, px};
+use gpui_kit::{App, FontFeatures, Hsla, Styled, relative};
 
 /// The default dark theme in GPUI Kit's theme format, embedded in the binary.
 pub const DEFAULT_DARK_JSON: &str = include_str!("../../assets/themes/klab-dark.json");
 
-/// Height of a code line (§2.5).
-pub const CODE_LINE_HEIGHT: f32 = 19.4;
+/// Height of a code line (§2.5): 19.4 px at the theme's 12.5 px mono size, kept relative
+/// so it follows the font size.
+pub const CODE_LINE_HEIGHT: f32 = 19.4 / 12.5;
 
-/// Installs the embedded fonts and the klab theme (dark mode, flat, no focus ring, no motion).
+/// Installs the embedded fonts and the klab theme (dark mode, flat, no motion).
 /// Call right after `gpui_kit::init`.
+///
+/// Kit's focus ring is off because the style guide forbids rings (§1, §8.2); panels show
+/// focus with [`panel_title_color`] instead, and editors with their caret.
 pub fn init(cx: &mut App) {
     let set: ThemeSet = serde_json::from_str(DEFAULT_DARK_JSON).expect("klab-dark.json is valid");
     let config = Rc::new(
@@ -39,19 +43,30 @@ pub fn init(cx: &mut App) {
     });
 }
 
-/// Code text (§3, §2.5): the theme's mono font, fixed line height, no ligatures.
+/// Panel title colour (§4.1, §8.2): `fg` when the panel contains focus, `dim` otherwise.
+pub fn panel_title_color(focused: bool, cx: &App) -> Hsla {
+    let theme = cx.theme();
+    if focused {
+        theme.foreground
+    } else {
+        theme.muted_foreground
+    }
+}
+
+/// Code text (§3, §2.5): the theme's mono font, relative line height, no ligatures.
 pub fn code_text<E: Styled>(element: E, cx: &App) -> E {
     let theme = cx.theme();
     element
         .font_family(theme.mono_font_family.clone())
         .text_size(theme.mono_font_size)
-        .line_height(px(CODE_LINE_HEIGHT))
+        .line_height(relative(CODE_LINE_HEIGHT))
         .font_features(FontFeatures::disable_ligatures())
 }
 
 #[cfg(test)]
 mod tests {
     use gpui_kit::component::ThemeMode;
+    use gpui_kit::px;
 
     use super::*;
 

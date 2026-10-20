@@ -1,13 +1,17 @@
-use gpui_kit::App;
 use gpui_kit::assets::Assets;
-use klab_ui::workspace;
+use gpui_kit::component::TitleBar;
+use gpui_kit::{App, AppContext as _};
+use klab_ui::Workspace;
 
 fn main() {
-    let app = gpui_kit::application().with_assets(Assets);
-
-    app.run(move |cx: &mut App| {
-        workspace::init(cx);
-
-        workspace::open_new(cx, |_, _, _| {}).detach();
-    });
+    gpui_kit::application()
+        .with_assets(Assets)
+        .run(|cx: &mut App| {
+            klab_ui::init(cx);
+            gpui_kit::open_window(TitleBar::window_options(), cx, |window, cx| {
+                cx.new(|cx| Workspace::new(window, cx))
+            })
+            .expect("failed to open window");
+            cx.on_window_closed(|cx, _| cx.quit()).detach();
+        });
 }
