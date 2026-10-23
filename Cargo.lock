@@ -3999,11 +3999,14 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "klab-core"
 version = "0.1.0"
+
+[[package]]
+name = "klab-daemon-client"
+version = "0.1.0"
 dependencies = [
+ "klab-core",
  "prost",
  "protoc-bin-vendored",
- "serde",
- "serde_json",
  "tokio",
  "tonic",
  "tonic-build",

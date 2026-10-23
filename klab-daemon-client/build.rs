@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 use std::process::Command;
 #[allow(dead_code)]
-#[path = "src/env.rs"]
+#[path = "../klab-core/src/env.rs"]
 mod env;
+
 use env::{KLAB_COMPILED_DAEMON_BIN, KLAB_SKIP_DAEMON_BUILD};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

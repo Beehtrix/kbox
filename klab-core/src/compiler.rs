@@ -1,7 +1,5 @@
-use crate::proto::daemon_service_client::DaemonServiceClient;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
-use tonic::transport::Channel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compiler {
@@ -9,10 +7,25 @@ pub enum Compiler {
     KlibToJs,
 }
 
+pub trait CompilerExecutor {
+    fn compile(self: &mut Self, request: CompileRequest) ->
+        impl Future<Output = Result<CompileResponse, String>> + Send;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PipelineResponse {
     pub klib: CompileResponse,
     pub js: Option<CompileResponse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompileRequest {
+    pub compiler: Compiler,
+    pub compiler_version: Option<String>,
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub inputs: Vec<String>,
+    pub output_dir: String
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,61 +53,18 @@ pub struct DiagnosticLocation {
     pub line_content: Option<String>,
 }
 
-impl From<crate::proto::DiagnosticLocation> for DiagnosticLocation {
-    fn from(proto: crate::proto::DiagnosticLocation) -> Self {
-        Self {
-            path: PathBuf::from(proto.path),
-            line: proto.line,
-            column: proto.column,
-            line_end: proto.line_end,
-            column_end: proto.column_end,
-            line_content: proto.line_content,
-        }
-    }
-}
-
-impl From<crate::proto::CompilerDiagnostic> for CompilerDiagnostic {
-    fn from(proto: crate::proto::CompilerDiagnostic) -> Self {
-        Self {
-            severity: proto.severity,
-            message: proto.message,
-            location: proto.location.map(DiagnosticLocation::from),
-        }
-    }
-}
-
-impl From<crate::proto::CompileResponse> for CompileResponse {
-    fn from(proto: crate::proto::CompileResponse) -> Self {
-        Self {
-            exit_code: proto.exit_code_value,
-            diagnostics: proto
-                .diagnostics
-                .into_iter()
-                .map(CompilerDiagnostic::from)
-                .collect(),
-            stdout: proto.stdout,
-            time_ms: proto.time_ms,
-        }
-    }
-}
-
 fn build_request(
     stage: Compiler,
     inputs: &[PathBuf],
     output_dir: &Path,
     extra_args: Vec<String>,
-) -> crate::proto::CompileRequest {
+) -> CompileRequest {
     let cwd = std::env::current_dir()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|_| ".".to_string());
 
-    let proto_compiler = match stage {
-        Compiler::KtToJsKlib => crate::proto::Compiler::KtToJsKlib as i32,
-        Compiler::KlibToJs => crate::proto::Compiler::KlibToJs as i32,
-    };
-
-    crate::proto::CompileRequest {
-        compiler: proto_compiler,
+    CompileRequest {
+        compiler: stage,
         compiler_version: None,
         args: extra_args,
         cwd,
@@ -106,10 +76,10 @@ fn build_request(
     }
 }
 
-pub async fn compile_kt_to_js_klib(
+async fn compile_kt_to_js_klib(
+    compiler_executor: &mut impl CompilerExecutor,
     sources: &[PathBuf],
     klib_dir: &Path,
-    daemon_client: &mut DaemonServiceClient<Channel>,
 ) -> Result<CompileResponse, String> {
     let request = build_request(
         Compiler::KtToJsKlib,
@@ -118,19 +88,17 @@ pub async fn compile_kt_to_js_klib(
         vec!["-ir-output-name".to_string(), "main".to_string()],
     );
 
-    let response = daemon_client
+    let response = compiler_executor
         .compile(request)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_inner();
+        .await?;
 
     Ok(CompileResponse::from(response))
 }
 
-pub async fn compile_klib_to_js(
+async fn compile_klib_to_js(
+    compiler_executor: &mut impl CompilerExecutor,
     klib_dir: &Path,
     js_dir: &Path,
-    daemon_client: &mut DaemonServiceClient<Channel>,
 ) -> Result<CompileResponse, String> {
     let request = build_request(
         Compiler::KlibToJs,
@@ -139,19 +107,17 @@ pub async fn compile_klib_to_js(
         vec!["-ir-output-name".to_string(), "main".to_string()],
     );
 
-    let response = daemon_client
+    let response = compiler_executor
         .compile(request)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_inner();
+        .await?;
 
     Ok(CompileResponse::from(response))
 }
 
 pub async fn compile(
+    compiler_executor: &mut impl CompilerExecutor,
     input_code: String,
     output_folder: PathBuf,
-    daemon_client: &mut DaemonServiceClient<Channel>,
 ) -> Result<PipelineResponse, String> {
     if output_folder.exists() {
         clean_directory(&output_folder)
@@ -173,10 +139,10 @@ pub async fn compile(
     let main_kt = sources_dir.join("main.kt");
     fs::write(&main_kt, &input_code).map_err(|e| format!("Can't write main.kt: {e}"))?;
 
-    let klib_response = compile_kt_to_js_klib(&[main_kt], &klib_dir, daemon_client).await?;
+    let klib_response = compile_kt_to_js_klib(compiler_executor, &[main_kt], &klib_dir).await?;
 
     let js_response = if klib_response.exit_code == 0 {
-        Some(compile_klib_to_js(&klib_dir, &js_dir, daemon_client).await?)
+        Some(compile_klib_to_js(compiler_executor, &klib_dir, &js_dir).await?)
     } else {
         None
     };
@@ -207,45 +173,82 @@ fn create_directory(dir: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    /// Fake backend: records requests and answers with scripted exit codes, without a daemon.
+    struct FakeExecutor {
+        exit_codes: Vec<i32>,
+        requests: Vec<CompileRequest>,
+    }
+
+    impl FakeExecutor {
+        fn new(exit_codes: &[i32]) -> Self {
+            Self {
+                exit_codes: exit_codes.to_vec(),
+                requests: Vec::new(),
+            }
+        }
+    }
+
+    impl CompilerExecutor for FakeExecutor {
+        async fn compile(&mut self, request: CompileRequest) -> Result<CompileResponse, String> {
+            let exit_code = self.exit_codes.get(self.requests.len()).copied().unwrap_or(0);
+            self.requests.push(request);
+            Ok(CompileResponse {
+                exit_code,
+                diagnostics: vec![],
+                stdout: String::new(),
+                time_ms: 0,
+            })
+        }
+    }
+
+    /// Minimal executor: the fake backend never suspends, so polling until ready is enough.
+    fn block_on<F: Future>(future: F) -> F::Output {
+        let mut future = pin!(future);
+        let mut cx = Context::from_waker(Waker::noop());
+        loop {
+            if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
+                return output;
+            }
+        }
+    }
 
     #[test]
-    fn test_from_proto_compile_response() {
-        let proto_response = crate::proto::CompileResponse {
-            exit_code: "OK".to_string(),
-            exit_code_value: 0,
-            stdout: "Compilation success".to_string(),
-            time_ms: 123,
-            diagnostics: vec![crate::proto::CompilerDiagnostic {
-                severity: 4,
-                message: "Error message".to_string(),
-                location: Some(crate::proto::DiagnosticLocation {
-                    path: "sources/main.kt".to_string(),
-                    line: 1,
-                    column: 5,
-                    line_end: 1,
-                    column_end: 10,
-                    line_content: Some("fun main()".to_string()),
-                }),
-            }],
-        };
+    fn test_pipeline_runs_js_stage_after_successful_klib() {
+        let out = std::env::temp_dir().join("klab_test_pipeline_success");
+        let mut executor = FakeExecutor::new(&[0, 0]);
 
-        let response = CompileResponse::from(proto_response);
-        assert_eq!(response.exit_code, 0);
-        assert_eq!(response.stdout, "Compilation success");
-        assert_eq!(response.time_ms, 123);
-        assert_eq!(response.diagnostics.len(), 1);
+        let response = block_on(compile(&mut executor, "fun main() {}".to_string(), out.clone()))
+            .expect("pipeline should succeed");
 
-        let diag = &response.diagnostics[0];
-        assert_eq!(diag.severity, 4);
-        assert_eq!(diag.message, "Error message");
+        assert_eq!(response.klib.exit_code, 0);
+        assert!(response.js.is_some());
+        assert_eq!(executor.requests.len(), 2);
+        assert_eq!(executor.requests[0].compiler, Compiler::KtToJsKlib);
+        assert_eq!(executor.requests[1].compiler, Compiler::KlibToJs);
+        assert_eq!(
+            fs::read_to_string(out.join("sources/main.kt")).unwrap(),
+            "fun main() {}"
+        );
 
-        let loc = diag.location.as_ref().unwrap();
-        assert_eq!(loc.path, PathBuf::from("sources/main.kt"));
-        assert_eq!(loc.line, 1);
-        assert_eq!(loc.column, 5);
-        assert_eq!(loc.line_end, 1);
-        assert_eq!(loc.column_end, 10);
-        assert_eq!(loc.line_content, Some("fun main()".to_string()));
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    #[test]
+    fn test_pipeline_skips_js_stage_after_failed_klib() {
+        let out = std::env::temp_dir().join("klab_test_pipeline_failure");
+        let mut executor = FakeExecutor::new(&[1]);
+
+        let response = block_on(compile(&mut executor, "fun main( {".to_string(), out.clone()))
+            .expect("pipeline itself should not fail");
+
+        assert_eq!(response.klib.exit_code, 1);
+        assert!(response.js.is_none());
+        assert_eq!(executor.requests.len(), 1);
+
+        fs::remove_dir_all(&out).unwrap();
     }
 
     #[test]
@@ -261,7 +264,7 @@ mod tests {
             extra_args.clone(),
         );
 
-        assert_eq!(req.compiler, crate::proto::Compiler::KtToJsKlib as i32);
+        assert_eq!(req.compiler, Compiler::KtToJsKlib);
         assert_eq!(req.inputs, vec!["sources/main.kt"]);
         assert_eq!(req.output_dir, "build/klib");
         assert_eq!(req.args, extra_args);
@@ -276,7 +279,7 @@ mod tests {
 
         let req = build_request(Compiler::KlibToJs, &klib, &js_dir, extra_args.clone());
 
-        assert_eq!(req.compiler, crate::proto::Compiler::KlibToJs as i32);
+        assert_eq!(req.compiler, Compiler::KlibToJs);
         assert_eq!(req.inputs, vec!["build/klib"]);
         assert_eq!(req.output_dir, "build/js");
         assert_eq!(req.args, extra_args);
