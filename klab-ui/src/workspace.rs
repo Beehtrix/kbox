@@ -4,7 +4,7 @@ use gpui_kit::component::{
     dock::{DockArea, DockLayout, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
-
+use crate::daemon::DaemonState;
 use crate::log_panel::LogPanel;
 use crate::source_editor::SourceEditor;
 

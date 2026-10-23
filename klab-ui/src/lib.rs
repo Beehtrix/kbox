@@ -4,6 +4,7 @@ mod log_panel;
 mod source_editor;
 pub mod theme;
 mod workspace;
+pub mod daemon;
 
 pub use log_panel::LogPanel;
 pub use source_editor::{Diagnostics, SourceEditor};
