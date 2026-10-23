@@ -8,7 +8,9 @@ name = "klab"
 path = "src/main.rs"
 
 [dependencies]
+klab-daemon-client = { path = "../klab-daemon-client" }
 klab-core = { path = "../klab-core" }
 klab-ui = { path = "../klab-ui" }
+tokio = { version = "1", features = ["full"] }
 clap = { version = "4", features = ["derive", "env"] }
 gpui-kit = { version = "0.7.3", features = ["tree-sitter-languages"] }

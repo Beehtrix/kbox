@@ -9,14 +9,14 @@ use klab_ui::Workspace;
 ///
 /// `_daemon_port` is the `--port` / `KLAB_DAEMON_PORT` override for the klab-daemon the
 /// workbench will spawn; it isn't used until the window talks to the daemon.
-pub fn run(_daemon_port: Option<u16>) {
-    gpui_kit::application()
+pub fn run(_daemon_port: Option<u16>, tokio_handle: tokio::runtime::Handle) {
+    application()
         .with_assets(Assets)
-        .run(|cx: &mut App| {
+        .run(move |cx: &mut App| {
             klab_ui::init(cx);
 
             let options = window_options(cx);
-            gpui_kit::open_window(options, cx, |window, cx| {
+            open_window(options, cx, |window, cx| {
                 window.set_window_title("klab");
                 cx.new(|cx| Workspace::new(window, cx))
             })
