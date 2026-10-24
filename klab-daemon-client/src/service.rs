@@ -6,6 +6,7 @@ use crate::process::DaemonProcess;
 use crate::proto;
 
 pub struct DaemonService {
+    // Field order matters: the connection must be dropped before the process is killed.
     connection: DaemonConnection,
     process: DaemonProcess,
 }
@@ -40,13 +41,9 @@ mod tests {
     async fn test_compile_maps_daemon_error_through_executor() {
         let test_port = 50153;
 
-        let process = DaemonProcess::spawn(test_port)
+        let mut service = DaemonService::start_new(test_port)
             .await
-            .expect("Failed to spawn daemon");
-        let connection = DaemonConnection::connect(process.port as i32)
-            .await
-            .expect("Failed to connect to daemon");
-        let mut service = DaemonService::new(process, connection);
+            .expect("Failed to start new daemon service");
 
         // Domain request without a compiler version: the daemon rejects it with InvalidArgument
         let result = service

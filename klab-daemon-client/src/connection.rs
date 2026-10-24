@@ -2,12 +2,12 @@ use crate::proto::daemon_service_client::DaemonServiceClient;
 use tonic::transport::Channel;
 use crate::error::DaemonError;
 
-pub struct DaemonConnection {
+pub(crate) struct DaemonConnection {
     pub client: DaemonServiceClient<Channel>,
 }
 
 impl DaemonConnection {
-    pub async fn connect(port: u16) -> Result<DaemonConnection, DaemonError> {
+    pub(crate) async fn connect(port: u16) -> Result<DaemonConnection, DaemonError> {
         let endpoint_str = format!("http://127.0.0.1:{}", port);
         let channel = Channel::from_shared(endpoint_str)?.connect().await?;
         let client = DaemonServiceClient::new(channel);

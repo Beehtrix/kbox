@@ -8,14 +8,14 @@ use crate::{DEFAULT_STARTUP_TIMEOUT, DEFAULT_POLL_INTERVAL};
 use crate::error::DaemonError;
 
 /// Simple daemon manager that spawns a new daemon on start and shuts it down on stop
-pub struct DaemonProcess {
+pub(crate) struct DaemonProcess {
     child: Child,
     pub port: u16,
 }
 
 impl DaemonProcess {
     /// Spawn a new daemon and wait for it to be ready
-    pub async fn spawn(port: u16) -> Result<DaemonProcess, DaemonError> {
+    pub(crate) async fn spawn(port: u16) -> Result<DaemonProcess, DaemonError> {
         // Spawn the daemon process
         let mut child = spawn_daemon(port)?;
 
