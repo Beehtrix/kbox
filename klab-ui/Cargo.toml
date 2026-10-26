@@ -10,6 +10,7 @@ gpui-kit = { version = "0.7.3", features = ["tree-sitter-languages"] }
 serde_json = "1"
 anyhow = "1.0.104"
 log = "0.4"
+tokio = "1.54.0"
 
 [dev-dependencies]
 gpui-kit = { version = "0.7.3", features = ["tree-sitter-languages", "test-support"] }

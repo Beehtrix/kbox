@@ -28,7 +28,6 @@ struct Cli {
 // Not `#[tokio::main]`: the GPUI application loop must own the main thread.
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let tokio_runtime = init_tokio_runtime();
 
     if cli.headless {
         eprintln!(
@@ -37,12 +36,8 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    ui::run(cli.port, tokio_runtime.handle().clone());
+    ui::run(cli.port);
     ExitCode::SUCCESS
-}
-
-fn init_tokio_runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Runtime::new().expect("tokio runtime")
 }
 
 #[cfg(test)]

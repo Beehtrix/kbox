@@ -7,15 +7,16 @@ use gpui_kit::*;
 use klab_daemon_client::{DEFAULT_PORT, service::DaemonService};
 use klab_ui::{AppState, Workspace};
 use std::time::Duration;
+use klab_ui::gpui::gpui_tokio::Tokio;
 
 /// Runs the GPUI application on the current (main) thread until the window closes.
 ///
 /// `daemon_port` is the `--port` / `KLAB_DAEMON_PORT` override for the klab-daemon.
-pub fn run(daemon_port: Option<u16>, tokio_handle: tokio::runtime::Handle) {
+pub fn run(daemon_port: Option<u16>) {
     application().with_assets(Assets).run(move |cx: &mut App| {
         klab_ui::init(cx);
 
-        init_app_state(cx, daemon_port, tokio_handle);
+        init_app_state(cx, daemon_port);
 
         let options = window_options(cx);
         open_window(options, cx, |window, cx| {
@@ -30,9 +31,10 @@ pub fn run(daemon_port: Option<u16>, tokio_handle: tokio::runtime::Handle) {
     });
 }
 
-fn init_app_state(cx: &mut App, daemon_port: Option<u16>, tokio_handle: tokio::runtime::Handle) {
+fn init_app_state(cx: &mut App, daemon_port: Option<u16>) {
+    let tokio = Tokio::handle(cx);
     let daemon_service =
-        DaemonService::launch(&tokio_handle, daemon_port.unwrap_or(DEFAULT_PORT));
+        DaemonService::launch(&tokio, daemon_port.unwrap_or(DEFAULT_PORT));
     AppState::init(daemon_service.clone(), cx);
 
     cx.on_app_quit(move |cx| {

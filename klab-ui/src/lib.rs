@@ -6,6 +6,7 @@ mod model;
 mod source_editor;
 pub mod theme;
 mod workspace;
+pub mod gpui;
 
 pub use app_state::AppState;
 pub use log_panel::LogPanel;
@@ -13,8 +14,9 @@ pub use model::DaemonModel;
 pub use source_editor::{Diagnostics, SourceEditor};
 pub use workspace::Workspace;
 
-/// Initializes GPUI Kit, the klab theme and key bindings. Call once, before opening a window.
+/// Initializes GPUI Kit, Tokio runtime, the klab theme and key bindings. Call once, before opening a window.
 pub fn init(cx: &mut gpui_kit::App) {
+    gpui::gpui_tokio::init(cx);
     gpui_kit::init(cx);
     theme::init(cx);
     workspace::bind_keys(cx);
