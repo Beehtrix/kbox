@@ -4,7 +4,7 @@ use gpui_kit::component::{
     dock::{DockArea, DockLayout, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
-
+use gpui_kit::component::button::Button;
 use crate::AppState;
 use crate::log_panel::LogPanel;
 use crate::source_editor::SourceEditor;
@@ -61,7 +61,12 @@ impl Render for Workspace {
         v_flex()
             .id("workspace")
             .size_full()
-            .child(TitleBar::new())
+            .child(
+                TitleBar::new().child(
+                    div().flex_1().flex().justify_start()
+                        .child("klab")
+                ),
+            )
             .child(div().child(format!("Daemon: {}", self.daemon.read(cx).status())))
             .child(
                 div()
