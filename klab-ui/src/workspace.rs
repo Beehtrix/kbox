@@ -4,7 +4,8 @@ use gpui_kit::component::{
     dock::{DockArea, DockLayout, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
-use crate::daemon::DaemonState;
+
+use crate::AppState;
 use crate::log_panel::LogPanel;
 use crate::source_editor::SourceEditor;
 
@@ -25,10 +26,14 @@ pub(crate) fn bind_keys(cx: &mut App) {
 /// The main window content: title bar above the dock with the SOURCE and log panels.
 pub struct Workspace {
     dock_area: Entity<DockArea>,
+    daemon: Entity<crate::DaemonModel>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let daemon = AppState::global(cx).daemon.clone();
+        let _subscriptions = vec![cx.observe(&daemon, |_, _, cx| cx.notify())];
         let (dock_area, _) = DockSkin::dock_area("main-dock", None, window, cx);
 
         let source = panel_handle(cx.new(|cx| SourceEditor::new("main.kt", window, cx)));
@@ -43,16 +48,21 @@ impl Workspace {
             area.set_center(center_layout, window, cx);
         });
 
-        Self { dock_area }
+        Self {
+            dock_area,
+            daemon,
+            _subscriptions,
+        }
     }
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("workspace")
             .size_full()
             .child(TitleBar::new())
+            .child(div().child(format!("Daemon: {}", self.daemon.read(cx).status())))
             .child(
                 div()
                     .key_context(DOCK_CONTEXT)
@@ -66,12 +76,16 @@ impl Render for Workspace {
 #[cfg(test)]
 mod tests {
     use gpui_kit::{AppContext as _, TestAppContext, WindowOptions};
+    use klab_daemon_client::service::DaemonService;
 
     use super::Workspace;
 
     #[gpui_kit::test]
     fn workspace_window_opens(cx: &mut TestAppContext) {
-        cx.update(crate::init);
+        cx.update(|cx| {
+            crate::init(cx);
+            crate::AppState::init(DaemonService::offline("test daemon unavailable"), cx);
+        });
         let (window, _) = cx.update(|cx| {
             gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
                 cx.new(|cx| Workspace::new(window, cx))

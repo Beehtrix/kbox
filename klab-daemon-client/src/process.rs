@@ -1,11 +1,11 @@
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use crate::error::DaemonError;
+use crate::{DEFAULT_POLL_INTERVAL, DEFAULT_STARTUP_TIMEOUT};
 use klab_core::env::KLAB_DAEMON_BIN;
 use klab_core::paths;
 use klab_core::paths::{current_exe_dir, daemon_binary_name, daemon_install_dir};
-use crate::{DEFAULT_STARTUP_TIMEOUT, DEFAULT_POLL_INTERVAL};
-use crate::error::DaemonError;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// Simple daemon manager that spawns a new daemon on start and shuts it down on stop
 pub(crate) struct DaemonProcess {
@@ -220,10 +220,16 @@ mod tests {
             .await
             .expect("Failed to spawn daemon");
         assert_eq!(process.port, test_port);
-        assert!(is_port_ready(test_port), "daemon port should be open after spawn");
+        assert!(
+            is_port_ready(test_port),
+            "daemon port should be open after spawn"
+        );
 
         // Dropping the handle kills the daemon and waits for it, so the port must be released
         drop(process);
-        assert!(!is_port_ready(test_port), "daemon port should be closed after drop");
+        assert!(
+            !is_port_ready(test_port),
+            "daemon port should be closed after drop"
+        );
     }
 }

@@ -1,12 +1,15 @@
 //! klab's GPUI views. The desktop shell calls [`init`] and opens a [`Workspace`] window.
 
+mod app_state;
 mod log_panel;
+mod model;
 mod source_editor;
 pub mod theme;
 mod workspace;
-pub mod daemon;
 
+pub use app_state::AppState;
 pub use log_panel::LogPanel;
+pub use model::DaemonModel;
 pub use source_editor::{Diagnostics, SourceEditor};
 pub use workspace::Workspace;
 

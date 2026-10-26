@@ -1,31 +1,48 @@
 //! Desktop shell: owns the GPUI application loop and the main window.
 
+use std::pin::pin;
 use gpui_kit::assets::Assets;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
-use klab_ui::Workspace;
+use klab_daemon_client::{DEFAULT_PORT, service::DaemonService};
+use klab_ui::{AppState, Workspace};
+use std::time::Duration;
 
 /// Runs the GPUI application on the current (main) thread until the window closes.
 ///
-/// `_daemon_port` is the `--port` / `KLAB_DAEMON_PORT` override for the klab-daemon the
-/// workbench will spawn; it isn't used until the window talks to the daemon.
-pub fn run(_daemon_port: Option<u16>, tokio_handle: tokio::runtime::Handle) {
-    application()
-        .with_assets(Assets)
-        .run(move |cx: &mut App| {
-            klab_ui::init(cx);
+/// `daemon_port` is the `--port` / `KLAB_DAEMON_PORT` override for the klab-daemon.
+pub fn run(daemon_port: Option<u16>, tokio_handle: tokio::runtime::Handle) {
+    application().with_assets(Assets).run(move |cx: &mut App| {
+        klab_ui::init(cx);
 
-            let options = window_options(cx);
-            open_window(options, cx, |window, cx| {
-                window.set_window_title("klab");
-                cx.new(|cx| Workspace::new(window, cx))
-            })
-            .expect("failed to open the klab window");
+        init_app_state(cx, daemon_port, tokio_handle);
 
-            // klab has a single window; closing it ends the app.
-            cx.on_window_closed(|cx, _| cx.quit()).detach();
-            cx.activate(true);
-        });
+        let options = window_options(cx);
+        open_window(options, cx, |window, cx| {
+            window.set_window_title("klab");
+            cx.new(|cx| Workspace::new(window, cx))
+        })
+        .expect("failed to open the klab window");
+
+        // klab has a single window; closing it ends the app.
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        cx.activate(true);
+    });
+}
+
+fn init_app_state(cx: &mut App, daemon_port: Option<u16>, tokio_handle: tokio::runtime::Handle) {
+    let daemon_service =
+        DaemonService::launch(&tokio_handle, daemon_port.unwrap_or(DEFAULT_PORT));
+    AppState::init(daemon_service.clone(), cx);
+
+    cx.on_app_quit(move |cx| {
+        let shutdown_service = daemon_service.clone();
+        let timer = cx.background_executor().timer(Duration::from_millis(200));
+        async move {
+            futures::future::select(pin!(shutdown_service.shutdown()), timer).await;
+        }
+    })
+    .detach();
 }
 
 fn window_options(cx: &App) -> WindowOptions {

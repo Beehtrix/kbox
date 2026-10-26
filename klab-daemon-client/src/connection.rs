@@ -1,6 +1,6 @@
+use crate::error::DaemonError;
 use crate::proto::daemon_service_client::DaemonServiceClient;
 use tonic::transport::Channel;
-use crate::error::DaemonError;
 
 pub(crate) struct DaemonConnection {
     pub client: DaemonServiceClient<Channel>,

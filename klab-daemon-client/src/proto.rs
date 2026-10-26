@@ -2,12 +2,12 @@
 
 use std::path::PathBuf;
 
-use crate::proto::compile_request::CompilerVersion as ProtoCompilerVersion;
-use crate::proto::DiagnosticLocation as ProtoDiagnosticLocation;
-use crate::proto::CompilerDiagnostic as ProtoCompilerDiagnostic;
 use crate::proto::CompileRequest as ProtoCompileRequest;
 use crate::proto::CompileResponse as ProtoCompileResponse;
 use crate::proto::Compiler as ProtoCompiler;
+use crate::proto::CompilerDiagnostic as ProtoCompilerDiagnostic;
+use crate::proto::DiagnosticLocation as ProtoDiagnosticLocation;
+use crate::proto::compile_request::CompilerVersion as ProtoCompilerVersion;
 
 tonic::include_proto!("dev.klab.daemon");
 
@@ -65,7 +65,9 @@ impl From<klab_core::compiler::CompileRequest> for ProtoCompileRequest {
     fn from(request: klab_core::compiler::CompileRequest) -> Self {
         Self {
             compiler: ProtoCompiler::from(request.compiler) as i32,
-            compiler_version: request.compiler_version.map(ProtoCompilerVersion::FromSources),
+            compiler_version: request
+                .compiler_version
+                .map(ProtoCompilerVersion::FromSources),
             args: request.args,
             cwd: request.cwd,
             inputs: request.inputs,

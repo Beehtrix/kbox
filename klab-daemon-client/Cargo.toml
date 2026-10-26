@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 klab-core = { path = "../klab-core" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 prost = "0.13"
 tonic = "0.12"
 

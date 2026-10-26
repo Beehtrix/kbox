@@ -4017,6 +4017,7 @@ name = "klab-desktop"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "futures",
  "gpui-kit",
  "klab-core",
  "klab-daemon-client",
@@ -4031,6 +4032,7 @@ dependencies = [
  "anyhow",
  "gpui-kit",
  "klab-core",
+ "klab-daemon-client",
  "log",
  "serde_json",
 ]

@@ -9,7 +9,7 @@ pub enum DaemonError {
     TransportError(tonic::transport::Error),
     InvalidUri(tonic::codegen::http::uri::InvalidUri),
     IoError(std::io::Error),
-    RequestFailed { code: tonic::Code, message: String }
+    RequestFailed { code: tonic::Code, message: String },
 }
 
 impl std::fmt::Display for DaemonError {
@@ -28,8 +28,7 @@ impl std::fmt::Display for DaemonError {
                 write!(
                     f,
                     "Timed out after {:?} waiting for klab-daemon to start on port {}",
-                    timeout,
-                    port,
+                    timeout, port,
                 )
             }
             DaemonError::TransportError(err) => {
@@ -42,7 +41,11 @@ impl std::fmt::Display for DaemonError {
                 write!(f, "I/O error: {}", err)
             }
             DaemonError::RequestFailed { code, message } => {
-                write!(f, "Request failed with code '{}' and message '{}'", code, message)
+                write!(
+                    f,
+                    "Request failed with code '{}' and message '{}'",
+                    code, message
+                )
             }
         }
     }

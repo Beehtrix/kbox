@@ -8,8 +8,10 @@ pub enum Compiler {
 }
 
 pub trait CompilerExecutor {
-    fn compile(self: &mut Self, request: CompileRequest) ->
-        impl Future<Output = Result<CompileResponse, String>> + Send;
+    fn compile(
+        &self,
+        request: CompileRequest,
+    ) -> impl Future<Output = Result<CompileResponse, String>> + Send;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +27,7 @@ pub struct CompileRequest {
     pub args: Vec<String>,
     pub cwd: String,
     pub inputs: Vec<String>,
-    pub output_dir: String
+    pub output_dir: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +79,7 @@ fn build_request(
 }
 
 async fn compile_kt_to_js_klib(
-    compiler_executor: &mut impl CompilerExecutor,
+    compiler_executor: &impl CompilerExecutor,
     sources: &[PathBuf],
     klib_dir: &Path,
 ) -> Result<CompileResponse, String> {
@@ -88,15 +90,13 @@ async fn compile_kt_to_js_klib(
         vec!["-ir-output-name".to_string(), "main".to_string()],
     );
 
-    let response = compiler_executor
-        .compile(request)
-        .await?;
+    let response = compiler_executor.compile(request).await?;
 
     Ok(CompileResponse::from(response))
 }
 
 async fn compile_klib_to_js(
-    compiler_executor: &mut impl CompilerExecutor,
+    compiler_executor: &impl CompilerExecutor,
     klib_dir: &Path,
     js_dir: &Path,
 ) -> Result<CompileResponse, String> {
@@ -107,15 +107,13 @@ async fn compile_klib_to_js(
         vec!["-ir-output-name".to_string(), "main".to_string()],
     );
 
-    let response = compiler_executor
-        .compile(request)
-        .await?;
+    let response = compiler_executor.compile(request).await?;
 
     Ok(CompileResponse::from(response))
 }
 
 pub async fn compile(
-    compiler_executor: &mut impl CompilerExecutor,
+    compiler_executor: &impl CompilerExecutor,
     input_code: String,
     output_folder: PathBuf,
 ) -> Result<PipelineResponse, String> {
@@ -174,27 +172,29 @@ fn create_directory(dir: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use std::pin::pin;
+    use std::sync::Mutex;
     use std::task::{Context, Poll, Waker};
 
     /// Fake backend: records requests and answers with scripted exit codes, without a daemon.
     struct FakeExecutor {
         exit_codes: Vec<i32>,
-        requests: Vec<CompileRequest>,
+        requests: Mutex<Vec<CompileRequest>>,
     }
 
     impl FakeExecutor {
         fn new(exit_codes: &[i32]) -> Self {
             Self {
                 exit_codes: exit_codes.to_vec(),
-                requests: Vec::new(),
+                requests: Mutex::new(Vec::new()),
             }
         }
     }
 
     impl CompilerExecutor for FakeExecutor {
-        async fn compile(&mut self, request: CompileRequest) -> Result<CompileResponse, String> {
-            let exit_code = self.exit_codes.get(self.requests.len()).copied().unwrap_or(0);
-            self.requests.push(request);
+        async fn compile(&self, request: CompileRequest) -> Result<CompileResponse, String> {
+            let mut requests = self.requests.lock().unwrap();
+            let exit_code = self.exit_codes.get(requests.len()).copied().unwrap_or(0);
+            requests.push(request);
             Ok(CompileResponse {
                 exit_code,
                 diagnostics: vec![],
@@ -218,16 +218,17 @@ mod tests {
     #[test]
     fn test_pipeline_runs_js_stage_after_successful_klib() {
         let out = std::env::temp_dir().join("klab_test_pipeline_success");
-        let mut executor = FakeExecutor::new(&[0, 0]);
+        let executor = FakeExecutor::new(&[0, 0]);
 
-        let response = block_on(compile(&mut executor, "fun main() {}".to_string(), out.clone()))
+        let response = block_on(compile(&executor, "fun main() {}".to_string(), out.clone()))
             .expect("pipeline should succeed");
 
         assert_eq!(response.klib.exit_code, 0);
         assert!(response.js.is_some());
-        assert_eq!(executor.requests.len(), 2);
-        assert_eq!(executor.requests[0].compiler, Compiler::KtToJsKlib);
-        assert_eq!(executor.requests[1].compiler, Compiler::KlibToJs);
+        let requests = executor.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].compiler, Compiler::KtToJsKlib);
+        assert_eq!(requests[1].compiler, Compiler::KlibToJs);
         assert_eq!(
             fs::read_to_string(out.join("sources/main.kt")).unwrap(),
             "fun main() {}"
@@ -239,14 +240,14 @@ mod tests {
     #[test]
     fn test_pipeline_skips_js_stage_after_failed_klib() {
         let out = std::env::temp_dir().join("klab_test_pipeline_failure");
-        let mut executor = FakeExecutor::new(&[1]);
+        let executor = FakeExecutor::new(&[1]);
 
-        let response = block_on(compile(&mut executor, "fun main( {".to_string(), out.clone()))
+        let response = block_on(compile(&executor, "fun main( {".to_string(), out.clone()))
             .expect("pipeline itself should not fail");
 
         assert_eq!(response.klib.exit_code, 1);
         assert!(response.js.is_none());
-        assert_eq!(executor.requests.len(), 1);
+        assert_eq!(executor.requests.lock().unwrap().len(), 1);
 
         fs::remove_dir_all(&out).unwrap();
     }
