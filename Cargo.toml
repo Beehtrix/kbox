@@ -2,3 +2,26 @@
 [workspace]
 members = ["klab-core", "klab-daemon-client", "klab-ui", "klab-desktop"]
 resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+# Internal crates
+klab-core = { path = "klab-core" }
+klab-daemon-client = { path = "klab-daemon-client" }
+klab-ui = { path = "klab-ui" }
+
+# Third-party crates (keep features minimal here; members add what they need)
+gpui-kit = { version = "0.8.1", features = ["tree-sitter-languages"] }
+tokio = "1.54.0"
+futures = "0.3.34"
+anyhow = "1.0.104"
+log = "0.4"
+serde_json = "1"
+clap = { version = "4", features = ["derive", "env"] }
+prost = "0.13"
+tonic = "0.12"
+tonic-build = "0.12"
+protoc-bin-vendored = "3.0.0"

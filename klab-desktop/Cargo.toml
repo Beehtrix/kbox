@@ -1,17 +1,17 @@
 [package]
 name = "klab-desktop"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [[bin]]
 name = "klab"
 path = "src/main.rs"
 
 [dependencies]
-klab-daemon-client = { path = "../klab-daemon-client" }
-klab-core = { path = "../klab-core" }
-klab-ui = { path = "../klab-ui" }
-tokio = { version = "1", features = ["full"] }
-clap = { version = "4", features = ["derive", "env"] }
-gpui-kit = { version = "0.8.1", features = ["tree-sitter-languages"] }
-futures = "0.3.34"
+klab-daemon-client.workspace = true
+klab-core.workspace = true
+klab-ui.workspace = true
+tokio = { workspace = true, features = ["full"] }
+clap.workspace = true
+gpui-kit.workspace = true
+futures.workspace = true

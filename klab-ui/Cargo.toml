@@ -1,16 +1,16 @@
 [package]
 name = "klab-ui"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
-klab-daemon-client = { path = "../klab-daemon-client" }
-klab-core = { path = "../klab-core" }
-gpui-kit = { version = "0.8.1", features = ["tree-sitter-languages"] }
-serde_json = "1"
-anyhow = "1.0.104"
-log = "0.4"
-tokio = "1.54.0"
+klab-daemon-client.workspace = true
+klab-core.workspace = true
+gpui-kit.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+log.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
-gpui-kit = { version = "0.8.1", features = ["tree-sitter-languages", "test-support"] }
+gpui-kit = { workspace = true, features = ["test-support"] }
