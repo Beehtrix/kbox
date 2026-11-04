@@ -1,13 +1,12 @@
+use crate::log_panel::LogPanel;
+use crate::source_editor::SourceEditor;
+use crate::status_line::StatusLine;
 use gpui_kit::base::v_flex;
 use gpui_kit::component::{
     TitleBar,
     dock::{DockArea, DockLayout, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
-use gpui_kit::component::button::Button;
-use crate::AppState;
-use crate::log_panel::LogPanel;
-use crate::source_editor::SourceEditor;
 
 /// Key context of the dock region; dock actions are bound only inside it.
 const DOCK_CONTEXT: &str = "Dock";
@@ -26,15 +25,13 @@ pub(crate) fn bind_keys(cx: &mut App) {
 /// The main window content: title bar above the dock with the SOURCE and log panels.
 pub struct Workspace {
     dock_area: Entity<DockArea>,
-    daemon: Entity<crate::DaemonModel>,
-    _subscriptions: Vec<Subscription>,
+    status_line: Entity<StatusLine>,
 }
 
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let daemon = AppState::global(cx).daemon.clone();
-        let _subscriptions = vec![cx.observe(&daemon, |_, _, cx| cx.notify())];
         let (dock_area, _) = DockSkin::dock_area("main-dock", None, window, cx);
+        let status_line = cx.new(StatusLine::new);
 
         let source = panel_handle(cx.new(|cx| SourceEditor::new("main.kt", window, cx)));
         let log = panel_handle(cx.new(|cx| LogPanel::new(window, cx)));
@@ -50,14 +47,13 @@ impl Workspace {
 
         Self {
             dock_area,
-            daemon,
-            _subscriptions,
+            status_line,
         }
     }
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("workspace")
             .size_full()
@@ -67,7 +63,6 @@ impl Render for Workspace {
                         .child("klab")
                 ),
             )
-            .child(div().child(format!("Daemon: {}", self.daemon.read(cx).status())))
             .child(
                 div()
                     .key_context(DOCK_CONTEXT)
@@ -75,6 +70,7 @@ impl Render for Workspace {
                     .min_h_0()
                     .child(self.dock_area.clone()),
             )
+            .child(self.status_line.clone())
     }
 }
 
