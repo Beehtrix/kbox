@@ -3,7 +3,8 @@ use crate::source_editor::SourceEditor;
 use crate::status_line::StatusLine;
 use gpui_kit::base::v_flex;
 use gpui_kit::component::{
-    TitleBar,
+    IconName, TitleBar,
+    button::{Button, ButtonRounded, ButtonVariants},
     dock::{DockArea, DockLayout, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
@@ -58,10 +59,23 @@ impl Render for Workspace {
             .id("workspace")
             .size_full()
             .child(
-                TitleBar::new().child(
-                    div().flex_1().flex().justify_start()
-                        .child("klab")
-                ),
+                TitleBar::new()
+                    .child(div().flex_1().flex().justify_start().child("klab"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                Button::new("run")
+                                    .success()
+                                    .icon(IconName::Play)
+                                    .rounded(ButtonRounded::Small)
+                                    .size(px(32.))
+                                    .tooltip("Run"),
+                            )
+                    )
+                    .child(div().flex_1()),
             )
             .child(
                 div()
