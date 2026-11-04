@@ -1,13 +1,13 @@
 //! Desktop shell: owns the GPUI application loop and the main window.
 
-use std::pin::pin;
 use gpui_kit::assets::Assets;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 use klab_daemon_client::{DEFAULT_PORT, service::DaemonService};
-use klab_ui::{AppState, Workspace};
-use std::time::Duration;
 use klab_ui::gpui::gpui_tokio::Tokio;
+use klab_ui::{AppState, Workspace};
+use std::pin::pin;
+use std::time::Duration;
 
 /// Runs the GPUI application on the current (main) thread until the window closes.
 ///
@@ -33,8 +33,7 @@ pub fn run(daemon_port: Option<u16>) {
 
 fn init_app_state(cx: &mut App, daemon_port: Option<u16>) {
     let tokio = Tokio::handle(cx);
-    let daemon_service =
-        DaemonService::launch(&tokio, daemon_port.unwrap_or(DEFAULT_PORT));
+    let daemon_service = DaemonService::launch(&tokio, daemon_port.unwrap_or(DEFAULT_PORT));
     AppState::init(daemon_service.clone(), cx);
 
     cx.on_app_quit(move |cx| {
