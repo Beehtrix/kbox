@@ -62,18 +62,14 @@ impl Render for Workspace {
                 TitleBar::new()
                     .child(div().flex_1().flex().justify_start().child("klab"))
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .child(
-                                Button::new("run")
-                                    .success()
-                                    .icon(IconName::Play)
-                                    .rounded(ButtonRounded::Small)
-                                    .size(px(32.))
-                                    .tooltip("Run"),
-                            )
+                        div().flex().items_center().gap_1().child(
+                            Button::new("run")
+                                .success()
+                                .icon(IconName::Play)
+                                .rounded(ButtonRounded::Small)
+                                .size(px(32.))
+                                .tooltip("Run"),
+                        ),
                     )
                     .child(div().flex_1()),
             )

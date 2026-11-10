@@ -14,6 +14,7 @@ klab-daemon-client = { path = "klab-daemon-client" }
 klab-ui = { path = "klab-ui" }
 
 # Third-party crates (keep features minimal here; members add what they need)
+async-trait = "0.1"
 gpui-kit = { version = "0.8.1", features = ["tree-sitter-languages"] }
 tokio = "1.54.0"
 futures = "0.3.34"
@@ -25,3 +26,4 @@ prost = "0.13"
 tonic = "0.12"
 tonic-build = "0.12"
 protoc-bin-vendored = "3.0.0"
+tempfile = "3.27.0"

@@ -3,7 +3,7 @@
 //! Based on code from Zed Industries:
 //! https://github.com/zed-industries/zed/blob/af6385a29355dd2859e9751ebd76e418dd6a249a/crates/gpui_tokio/src/gpui_tokio.rs
 //!
-//! and from the packaged version from https://github.com/AprilNEA/gpui-tokio-bridge/blob/master/src/lib.rs
+//! and on the packaged version from https://github.com/AprilNEA/gpui-tokio-bridge/blob/master/src/lib.rs
 
 use std::future::Future;
 
