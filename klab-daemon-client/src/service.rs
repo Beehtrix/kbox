@@ -1,16 +1,28 @@
-use std::fmt;
-
-use tokio::runtime::Handle;
-use tokio::sync::{mpsc, watch};
-
 use crate::client::DaemonClient;
 use crate::connection::DaemonConnection;
 use crate::process::DaemonProcess;
+use anyhow::{Error, anyhow};
+use klab_core::CompileResponse;
+use klab_core::compiler::{CompileRequest, CompilerExecutor};
+use std::fmt;
+use tokio::runtime::Handle;
+use tokio::sync::{mpsc, watch};
 
 #[derive(Clone)]
 pub struct DaemonService {
     status: watch::Receiver<DaemonStatus>,
     shutdown: mpsc::Sender<()>,
+}
+
+impl CompilerExecutor for DaemonService {
+    async fn compile(&self, request: CompileRequest) -> Result<CompileResponse, Error> {
+        match self.status() {
+            DaemonStatus::Ready(client) => client.compile(request).await,
+            DaemonStatus::Starting => Err(anyhow!("Daemon is still starting")),
+            DaemonStatus::Failed(err) => Err(anyhow!("Daemon failed: {err}")),
+            DaemonStatus::Stopped => Err(anyhow!("Daemon is stopped")),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -165,7 +177,7 @@ mod tests {
 
         let error = result.expect_err("Expected an error for a request without compiler version");
         assert!(
-            error.contains("from_sources must be specified"),
+            error.to_string().contains("from_sources must be specified"),
             "unexpected error: {error}"
         );
 

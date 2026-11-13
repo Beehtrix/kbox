@@ -196,6 +196,12 @@ mod tests {
 
         drop(listener);
 
+        for _ in 0..10 {
+            if !is_port_ready(port) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert!(!is_port_ready(port));
     }
 

@@ -7,6 +7,7 @@ use crate::proto::CompileResponse as ProtoCompileResponse;
 use crate::proto::Compiler as ProtoCompiler;
 use crate::proto::CompilerDiagnostic as ProtoCompilerDiagnostic;
 use crate::proto::DiagnosticLocation as ProtoDiagnosticLocation;
+use crate::proto::DiagnosticSeverity as ProtoDiagnosticSeverity;
 use crate::proto::compile_request::CompilerVersion as ProtoCompilerVersion;
 
 tonic::include_proto!("dev.klab.daemon");
@@ -30,9 +31,25 @@ impl From<ProtoDiagnosticLocation> for klab_core::DiagnosticLocation {
 impl From<ProtoCompilerDiagnostic> for klab_core::CompilerDiagnostic {
     fn from(proto: ProtoCompilerDiagnostic) -> Self {
         Self {
-            severity: proto.severity,
+            severity: proto.severity().into(),
             message: proto.message,
             location: proto.location.map(klab_core::DiagnosticLocation::from),
+        }
+    }
+}
+
+impl From<ProtoDiagnosticSeverity> for klab_core::DiagnosticSeverity {
+    fn from(proto: ProtoDiagnosticSeverity) -> Self {
+        match proto {
+            ProtoDiagnosticSeverity::Unspecified => Self::Unspecified,
+            ProtoDiagnosticSeverity::Info => Self::Info,
+            ProtoDiagnosticSeverity::Warning => Self::Warning,
+            ProtoDiagnosticSeverity::StrongWarning => Self::StrongWarning,
+            ProtoDiagnosticSeverity::Error => Self::Error,
+            ProtoDiagnosticSeverity::Exception => Self::Exception,
+            ProtoDiagnosticSeverity::Logging => Self::Logging,
+            ProtoDiagnosticSeverity::Output => Self::Output,
+            ProtoDiagnosticSeverity::Other => Self::Other,
         }
     }
 }
@@ -125,7 +142,7 @@ mod tests {
         assert_eq!(response.diagnostics.len(), 1);
 
         let diag = &response.diagnostics[0];
-        assert_eq!(diag.severity, 4);
+        assert_eq!(diag.severity, klab_core::DiagnosticSeverity::Error);
         assert_eq!(diag.message, "Error message");
 
         let loc = diag.location.as_ref().unwrap();
