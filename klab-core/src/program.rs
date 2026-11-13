@@ -11,8 +11,8 @@ pub struct KotlinProgram {
 pub struct KotlinModule {
     pub id: ModuleId,
     pub name: String,
-    pub files: Vec<KotlinFile>,
-    pub deps: Vec<ModuleId>,
+    files: Vec<KotlinFile>,
+    deps: Vec<ModuleId>,
 }
 
 pub struct KotlinFile {
@@ -46,6 +46,10 @@ impl KotlinProgram {
         }
     }
 
+    pub fn modules(&self) -> &[KotlinModule] {
+        self.modules.as_slice()
+    }
+
     #[inline]
     pub fn get_module(&self, id: ModuleId) -> Option<&KotlinModule> {
         self.modules.get(id.0)
@@ -53,7 +57,9 @@ impl KotlinProgram {
 
     #[inline]
     pub fn get_module_by_name(&self, name: &str) -> Option<&KotlinModule> {
-        self.modules_by_names.get(name).and_then(|&id| self.get_module(id))
+        self.modules_by_names
+            .get(name)
+            .and_then(|&id| self.get_module(id))
     }
 
     /// Ergonomic iterator over resolved dependencies
@@ -62,5 +68,11 @@ impl KotlinProgram {
             .into_iter()
             .flat_map(|m| m.deps.iter())
             .filter_map(|&dep_id| self.get_module(dep_id))
+    }
+}
+
+impl KotlinModule {
+    pub fn files(&self) -> &[KotlinFile] {
+        self.files.as_slice()
     }
 }

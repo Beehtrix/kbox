@@ -1,5 +1,5 @@
 mod compilation;
 mod daemon;
-pub mod program;
+pub mod log;
 
 pub use daemon::DaemonModel;
