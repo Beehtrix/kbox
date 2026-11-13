@@ -344,13 +344,8 @@ mod tests {
         let out = std::env::temp_dir().join("klab_test_pipeline_failure");
         let executor = FakeExecutor::new(&[1]);
 
-        let response = block_on(compile_js(
-            &executor,
-            None,
-            "fun main( {".to_string(),
-            &out,
-        ))
-        .expect("pipeline itself should not fail");
+        let response = block_on(compile_js(&executor, None, "fun main( {".to_string(), &out))
+            .expect("pipeline itself should not fail");
 
         assert_eq!(response.klib.exit_code, 1);
         assert!(response.js.is_none());

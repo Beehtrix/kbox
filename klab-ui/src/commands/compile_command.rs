@@ -64,7 +64,13 @@ fn report_response(
         logs.error(format!("{prefix} compilation failed"), cx);
     }
 
-    logs.info(format!("Output is available here '{}'", output_dir.to_str().unwrap()), cx)
+    logs.info(
+        format!(
+            "Output is available here '{}'",
+            output_dir.to_str().unwrap()
+        ),
+        cx,
+    )
 }
 
 fn allocate_dir() -> Result<PathBuf, Error> {
