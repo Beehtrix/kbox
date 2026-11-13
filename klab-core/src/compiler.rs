@@ -1,3 +1,6 @@
+use crate::program::{KotlinFile, KotlinProgram};
+use anyhow::{Error, anyhow};
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -11,7 +14,7 @@ pub trait CompilerExecutor {
     fn compile(
         &self,
         request: CompileRequest,
-    ) -> impl Future<Output = Result<CompileResponse, String>> + Send;
+    ) -> impl Future<Output = Result<CompileResponse, Error>> + Send;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,9 +43,26 @@ pub struct CompileResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompilerDiagnostic {
-    pub severity: i32,
+    pub severity: DiagnosticSeverity,
     pub message: String,
     pub location: Option<DiagnosticLocation>,
+}
+
+impl std::fmt::Display for CompilerDiagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.location {
+            Some(loc) => write!(
+                f,
+                "{}: {}:{}:{}: {}",
+                self.severity,
+                loc.path.display(),
+                loc.line,
+                loc.column,
+                self.message
+            ),
+            None => write!(f, "{}: {}", self.severity, self.message),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,8 +75,44 @@ pub struct DiagnosticLocation {
     pub line_content: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagnosticSeverity {
+    Unspecified = 0,
+    Info = 1,
+    Warning = 2,
+    StrongWarning = 3,
+    Error = 4,
+    Exception = 5,
+    Logging = 6,
+    Output = 7,
+    Other = 8,
+}
+
+impl DiagnosticSeverity {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unspecified => "unspecified",
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::StrongWarning => "strong warning",
+            Self::Error => "error",
+            Self::Exception => "exception",
+            Self::Logging => "log",
+            Self::Output => "output",
+            Self::Other => "other",
+        }
+    }
+}
+
+impl std::fmt::Display for DiagnosticSeverity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(self.as_str())
+    }
+}
+
 fn build_request(
     stage: Compiler,
+    compiler_version: Option<String>,
     inputs: &[PathBuf],
     output_dir: &Path,
     extra_args: Vec<String>,
@@ -67,7 +123,7 @@ fn build_request(
 
     CompileRequest {
         compiler: stage,
-        compiler_version: None,
+        compiler_version,
         args: extra_args,
         cwd,
         inputs: inputs
@@ -80,67 +136,77 @@ fn build_request(
 
 async fn compile_kt_to_js_klib(
     compiler_executor: &impl CompilerExecutor,
+    compiler_version: Option<String>,
     sources: &[PathBuf],
     klib_dir: &Path,
-) -> Result<CompileResponse, String> {
+) -> Result<CompileResponse, Error> {
     let request = build_request(
         Compiler::KtToJsKlib,
+        compiler_version,
         sources,
         klib_dir,
         vec!["-ir-output-name".to_string(), "main".to_string()],
     );
 
-    let response = compiler_executor.compile(request).await?;
-
-    Ok(CompileResponse::from(response))
+    compiler_executor.compile(request).await
 }
 
 async fn compile_klib_to_js(
     compiler_executor: &impl CompilerExecutor,
+    compiler_version: Option<String>,
     klib_dir: &Path,
     js_dir: &Path,
-) -> Result<CompileResponse, String> {
+) -> Result<CompileResponse, Error> {
     let request = build_request(
         Compiler::KlibToJs,
+        compiler_version,
         &[klib_dir.to_path_buf()],
         js_dir,
         vec!["-ir-output-name".to_string(), "main".to_string()],
     );
 
-    let response = compiler_executor.compile(request).await?;
-
-    Ok(CompileResponse::from(response))
+    compiler_executor.compile(request).await
 }
 
-pub async fn compile(
+pub async fn compile_js(
     compiler_executor: &impl CompilerExecutor,
+    compiler_version: Option<String>,
     input_code: String,
-    output_folder: PathBuf,
-) -> Result<PipelineResponse, String> {
+    output_folder: &PathBuf,
+) -> Result<PipelineResponse, Error> {
+    let compiler_version =
+        compiler_version.or_else(|| std::env::var(crate::env::KOTLINC_SOURCES).ok());
+
     if output_folder.exists() {
         clean_directory(&output_folder)
-            .map_err(|e| format!("Can't clean output directory: {e}"))?;
+            .map_err(|e| anyhow!("Can't clean output directory: {e}"))?;
     } else {
         create_directory(&output_folder)
-            .map_err(|e| format!("Can't create output directory: {e}"))?;
+            .map_err(|e| anyhow!("Can't create output directory: {e}"))?;
     }
 
     let sources_dir = output_folder.join("sources");
-    create_directory(&sources_dir).map_err(|e| format!("Can't create sources folder: {e}"))?;
+    create_directory(&sources_dir).map_err(|e| anyhow!("Can't create sources folder: {e}"))?;
+
+    let program = parse_program(&mut input_code.as_bytes())?;
+    let input_files = save_program(&sources_dir, &program)?;
 
     let build_dir = output_folder.join("build");
     let klib_dir = build_dir.join("klib");
     let js_dir = build_dir.join("js");
-    create_directory(&klib_dir).map_err(|e| format!("Can't create klib folder: {e}"))?;
-    create_directory(&js_dir).map_err(|e| format!("Can't create js folder: {e}"))?;
+    create_directory(&klib_dir).map_err(|e| anyhow!("Can't create klib folder: {e}"))?;
+    create_directory(&js_dir).map_err(|e| anyhow!("Can't create js folder: {e}"))?;
 
-    let main_kt = sources_dir.join("main.kt");
-    fs::write(&main_kt, &input_code).map_err(|e| format!("Can't write main.kt: {e}"))?;
-
-    let klib_response = compile_kt_to_js_klib(compiler_executor, &[main_kt], &klib_dir).await?;
+    let klib_response = compile_kt_to_js_klib(
+        compiler_executor,
+        compiler_version.clone(),
+        input_files.as_slice(),
+        &klib_dir,
+    )
+    .await?;
 
     let js_response = if klib_response.exit_code == 0 {
-        Some(compile_klib_to_js(compiler_executor, &klib_dir, &js_dir).await?)
+        Some(compile_klib_to_js(compiler_executor, compiler_version, &klib_dir, &js_dir).await?)
     } else {
         None
     };
@@ -149,6 +215,37 @@ pub async fn compile(
         klib: klib_response,
         js: js_response,
     })
+}
+
+// TODO: Implement MODULE and FILE directives for multi-module and multi-file compilation
+/// Parses the input source code and produces a Kotlin program model.
+fn parse_program(buffer: &mut impl BufRead) -> Result<KotlinProgram, Error> {
+    let mut program = KotlinProgram::new();
+    let mut file_contents = String::new();
+    buffer.read_to_string(&mut file_contents)?;
+    let file = KotlinFile {
+        name: "main.kt".to_string(),
+        contents: file_contents,
+    };
+    program.add_module("program".to_string(), vec![file]);
+    Ok(program)
+}
+
+/// Saves the Kotlin program model into the corresponding files in the filesystem.
+///
+/// Returns a list of absolute paths.
+fn save_program(sources_dir: &Path, program: &KotlinProgram) -> Result<Vec<PathBuf>, Error> {
+    let mut kt_file_paths: Vec<PathBuf> = Vec::new();
+    for module in program.modules() {
+        let module_path = sources_dir.join(&module.name);
+        fs::create_dir(&module_path)?;
+        for file in module.files() {
+            let file_path = module_path.join(&file.name);
+            fs::write(&file_path, &file.contents)?;
+            kt_file_paths.push(file_path);
+        }
+    }
+    Ok(kt_file_paths)
 }
 
 fn clean_directory(dir: &Path) -> io::Result<()> {
@@ -191,7 +288,7 @@ mod tests {
     }
 
     impl CompilerExecutor for FakeExecutor {
-        async fn compile(&self, request: CompileRequest) -> Result<CompileResponse, String> {
+        async fn compile(&self, request: CompileRequest) -> Result<CompileResponse, Error> {
             let mut requests = self.requests.lock().unwrap();
             let exit_code = self.exit_codes.get(requests.len()).copied().unwrap_or(0);
             requests.push(request);
@@ -220,8 +317,13 @@ mod tests {
         let out = std::env::temp_dir().join("klab_test_pipeline_success");
         let executor = FakeExecutor::new(&[0, 0]);
 
-        let response = block_on(compile(&executor, "fun main() {}".to_string(), out.clone()))
-            .expect("pipeline should succeed");
+        let response = block_on(compile_js(
+            &executor,
+            None,
+            "fun main() {}".to_string(),
+            &out,
+        ))
+        .expect("pipeline should succeed");
 
         assert_eq!(response.klib.exit_code, 0);
         assert!(response.js.is_some());
@@ -230,7 +332,7 @@ mod tests {
         assert_eq!(requests[0].compiler, Compiler::KtToJsKlib);
         assert_eq!(requests[1].compiler, Compiler::KlibToJs);
         assert_eq!(
-            fs::read_to_string(out.join("sources/main.kt")).unwrap(),
+            fs::read_to_string(out.join("sources/program/main.kt")).unwrap(),
             "fun main() {}"
         );
 
@@ -242,8 +344,13 @@ mod tests {
         let out = std::env::temp_dir().join("klab_test_pipeline_failure");
         let executor = FakeExecutor::new(&[1]);
 
-        let response = block_on(compile(&executor, "fun main( {".to_string(), out.clone()))
-            .expect("pipeline itself should not fail");
+        let response = block_on(compile_js(
+            &executor,
+            None,
+            "fun main( {".to_string(),
+            &out,
+        ))
+        .expect("pipeline itself should not fail");
 
         assert_eq!(response.klib.exit_code, 1);
         assert!(response.js.is_none());
@@ -260,12 +367,14 @@ mod tests {
 
         let req = build_request(
             Compiler::KtToJsKlib,
+            None,
             &sources,
             &klib_dir,
             extra_args.clone(),
         );
 
         assert_eq!(req.compiler, Compiler::KtToJsKlib);
+        assert_eq!(req.compiler_version, None);
         assert_eq!(req.inputs, vec!["sources/main.kt"]);
         assert_eq!(req.output_dir, "build/klib");
         assert_eq!(req.args, extra_args);
@@ -278,13 +387,95 @@ mod tests {
         let js_dir = PathBuf::from("build/js");
         let extra_args = vec!["-ir-output-name".to_string(), "main".to_string()];
 
-        let req = build_request(Compiler::KlibToJs, &klib, &js_dir, extra_args.clone());
+        let req = build_request(Compiler::KlibToJs, None, &klib, &js_dir, extra_args.clone());
 
         assert_eq!(req.compiler, Compiler::KlibToJs);
+        assert_eq!(req.compiler_version, None);
         assert_eq!(req.inputs, vec!["build/klib"]);
         assert_eq!(req.output_dir, "build/js");
         assert_eq!(req.args, extra_args);
         assert!(!req.cwd.is_empty());
+    }
+
+    #[test]
+    fn test_build_request_with_compiler_version() {
+        let sources = vec![PathBuf::from("sources/main.kt")];
+        let klib_dir = PathBuf::from("build/klib");
+        let extra_args = vec!["-ir-output-name".to_string(), "main".to_string()];
+
+        let req = build_request(
+            Compiler::KtToJsKlib,
+            Some("/path/to/sources".to_string()),
+            &sources,
+            &klib_dir,
+            extra_args,
+        );
+
+        assert_eq!(req.compiler_version, Some("/path/to/sources".to_string()));
+    }
+
+    #[test]
+    fn test_pipeline_passes_compiler_version_explicit() {
+        let out = std::env::temp_dir().join("klab_test_pipeline_explicit_version");
+        let executor = FakeExecutor::new(&[0, 0]);
+
+        let response = block_on(compile_js(
+            &executor,
+            Some("/custom/kotlinc/sources".to_string()),
+            "fun main() {}".to_string(),
+            &out,
+        ))
+        .expect("pipeline should succeed");
+
+        assert_eq!(response.klib.exit_code, 0);
+        let requests = executor.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            requests[0].compiler_version,
+            Some("/custom/kotlinc/sources".to_string())
+        );
+        assert_eq!(
+            requests[1].compiler_version,
+            Some("/custom/kotlinc/sources".to_string())
+        );
+
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    #[test]
+    fn test_pipeline_passes_compiler_version_from_env() {
+        let out = std::env::temp_dir().join("klab_test_pipeline_env_version");
+        let executor = FakeExecutor::new(&[0, 0]);
+
+        unsafe {
+            std::env::set_var(crate::env::KOTLINC_SOURCES, "/env/kotlinc/sources");
+        }
+
+        let response = block_on(compile_js(
+            &executor,
+            None,
+            "fun main() {}".to_string(),
+            &out,
+        ))
+        .expect("pipeline should succeed");
+
+        unsafe {
+            std::env::remove_var(crate::env::KOTLINC_SOURCES);
+        }
+
+        assert_eq!(response.klib.exit_code, 0);
+        let requests = executor.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            requests[0].compiler_version,
+            Some("/env/kotlinc/sources".to_string())
+        );
+        assert_eq!(
+            requests[1].compiler_version,
+            Some("/env/kotlinc/sources".to_string())
+        );
+
+        fs::remove_dir_all(&out).unwrap();
     }
 
     #[test]
