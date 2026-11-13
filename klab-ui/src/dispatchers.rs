@@ -222,7 +222,8 @@ mod tests {
 
     #[gpui_kit::test]
     fn main_job_runs_on_main_thread(cx: &mut TestAppContext) {
-        let _guard = TEST_MUTEX.lock().unwrap();
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        Dispatchers::reset();
         cx.executor().allow_parking();
         cx.update(crate::init);
         let executed = Arc::new(AtomicBool::new(false));
@@ -236,13 +237,21 @@ mod tests {
             .detach();
         });
 
-        cx.run_until_parked();
+        for _ in 0..20 {
+            cx.run_until_parked();
+            if executed.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         assert!(executed.load(Ordering::SeqCst));
+        Dispatchers::reset();
     }
 
     #[gpui_kit::test]
     fn background_job_runs_off_main_and_awaited_from_main(cx: &mut TestAppContext) {
-        let _guard = TEST_MUTEX.lock().unwrap();
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        Dispatchers::reset();
         cx.executor().allow_parking();
         cx.update(crate::init);
         let result = Arc::new(AtomicUsize::new(0));
@@ -270,11 +279,13 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(result.load(Ordering::SeqCst), 123);
+        Dispatchers::reset();
     }
 
     #[gpui_kit::test]
     fn tokio_task_awaits_main_jump(cx: &mut TestAppContext) {
-        let _guard = TEST_MUTEX.lock().unwrap();
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        Dispatchers::reset();
         cx.executor().allow_parking();
         cx.update(crate::init);
         let result = Arc::new(AtomicUsize::new(0));
@@ -298,11 +309,13 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(result.load(Ordering::SeqCst), 555);
+        Dispatchers::reset();
     }
 
     #[gpui_kit::test]
     fn dropping_handle_does_not_drop_work(cx: &mut TestAppContext) {
-        let _guard = TEST_MUTEX.lock().unwrap();
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        Dispatchers::reset();
         cx.executor().allow_parking();
         cx.update(crate::init);
         let main_done = Arc::new(AtomicBool::new(false));
@@ -330,11 +343,13 @@ mod tests {
         }
         assert!(main_done.load(Ordering::SeqCst));
         assert!(bg_done.load(Ordering::SeqCst));
+        Dispatchers::reset();
     }
 
     #[gpui_kit::test]
     fn fifo_start_ordering_on_both_lanes(cx: &mut TestAppContext) {
-        let _guard = TEST_MUTEX.lock().unwrap();
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        Dispatchers::reset();
         cx.executor().allow_parking();
         cx.update(crate::init);
 
@@ -345,21 +360,39 @@ mod tests {
 
         cx.update(|_| {
             Dispatchers::main(move |_cx| async move {
-                main_order_1.lock().unwrap().push(1);
+                main_order_1
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(1);
             })
             .detach();
             Dispatchers::main(move |_cx| async move {
-                main_order_2.lock().unwrap().push(2);
+                main_order_2
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(2);
             })
             .detach();
             Dispatchers::main(move |_cx| async move {
-                main_order_3.lock().unwrap().push(3);
+                main_order_3
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(3);
             })
             .detach();
         });
 
-        cx.run_until_parked();
-        assert_eq!(*main_order.lock().unwrap(), vec![1, 2, 3]);
+        for _ in 0..20 {
+            cx.run_until_parked();
+            if main_order.lock().unwrap_or_else(|e| e.into_inner()).len() == 3 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(
+            *main_order.lock().unwrap_or_else(|e| e.into_inner()),
+            vec![1, 2, 3]
+        );
 
         let bg_order = Arc::new(Mutex::new(Vec::new()));
         let bg_order_1 = bg_order.clone();
@@ -367,27 +400,35 @@ mod tests {
 
         cx.update(|_| {
             Dispatchers::background(async move {
-                bg_order_1.lock().unwrap().push(10);
+                bg_order_1
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(10);
             })
             .detach();
             Dispatchers::background(async move {
-                bg_order_2.lock().unwrap().push(20);
+                bg_order_2
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(20);
             })
             .detach();
         });
 
         for _ in 0..20 {
-            if bg_order.lock().unwrap().len() == 2 {
+            if bg_order.lock().unwrap_or_else(|e| e.into_inner()).len() == 2 {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert_eq!(bg_order.lock().unwrap().len(), 2);
+        assert_eq!(bg_order.lock().unwrap_or_else(|e| e.into_inner()).len(), 2);
+        Dispatchers::reset();
     }
 
     #[gpui_kit::test]
     fn nested_main_await_does_not_deadlock(cx: &mut TestAppContext) {
-        let _guard = TEST_MUTEX.lock().unwrap();
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        Dispatchers::reset();
         cx.executor().allow_parking();
         cx.update(crate::init);
         let result = Arc::new(AtomicUsize::new(0));
@@ -403,13 +444,20 @@ mod tests {
             .detach();
         });
 
-        cx.run_until_parked();
+        for _ in 0..20 {
+            cx.run_until_parked();
+            if result.load(Ordering::SeqCst) == 777 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         assert_eq!(result.load(Ordering::SeqCst), 777);
+        Dispatchers::reset();
     }
 
     #[gpui_kit::test]
     fn uninstalled_or_shutdown_dispatcher_produces_err(cx: &mut TestAppContext) {
-        let _guard = TEST_MUTEX.lock().unwrap();
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         cx.executor().allow_parking();
         Dispatchers::reset();
         cx.update(|_| {
@@ -429,5 +477,6 @@ mod tests {
         cx.run_until_parked();
         let res = futures::executor::block_on(val).unwrap();
         assert_eq!(res, 999);
+        Dispatchers::reset();
     }
 }

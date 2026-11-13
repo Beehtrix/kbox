@@ -52,11 +52,11 @@ impl CommandDispatcher {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::RefCell, rc::Rc};
+    use super::CommandDispatcher;
+    use crate::Command;
     use async_trait::async_trait;
     use gpui_kit::{AsyncApp, TestAppContext};
-    use crate::Command;
-    use super::{CommandDispatcher};
+    use std::{cell::RefCell, rc::Rc};
 
     /// Records command start and completion so interleaving between commands becomes visible.
     pub(super) struct ProbeCommand {
@@ -85,12 +85,12 @@ mod tests {
                 std::task::Poll::Pending
             }
         })
-            .await;
+        .await;
     }
 
     #[gpui_kit::test]
     fn dispatches_commands_serially_in_fifo_order(cx: &mut TestAppContext) {
-        cx.update(crate::init);
+        cx.update(CommandDispatcher::init);
         let log = Rc::new(RefCell::new(Vec::new()));
 
         cx.update(|cx| {

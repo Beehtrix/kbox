@@ -5,11 +5,13 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
-use crate::theme;
+use crate::model::log::LogEvent;
+use crate::{AppState, theme};
 
 /// Read-only log output.
 pub struct LogPanel {
     editor: Entity<EditorState>,
+    _subscription: Subscription,
 }
 
 impl LogPanel {
@@ -23,7 +25,22 @@ impl LogPanel {
                 .placeholder("No logs yet…")
         });
 
-        Self { editor }
+        let logs = AppState::global(cx).logs.clone();
+        let _subscription = cx.subscribe_in(&logs, window, |this, _, event, window, cx| {
+            this.editor.update(cx, |state, cx| match event {
+                LogEvent::Cleared => state.set_value("", window, cx),
+                LogEvent::Appended(entry) => {
+                    let end = state.text().len();
+                    state.set_selected_range(end..end, cx);
+                    state.insert(format!("{}\n", entry.message), window, cx);
+                }
+            });
+        });
+
+        Self {
+            editor,
+            _subscription,
+        }
     }
 }
 

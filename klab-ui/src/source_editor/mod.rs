@@ -74,6 +74,11 @@ impl SourceEditor {
         }
     }
 
+    /// Current contents of the source buffer.
+    pub fn code(&self, cx: &App) -> String {
+        self.editor.read(cx).value().to_string()
+    }
+
     pub fn diagnostics(&self) -> &Entity<Diagnostics> {
         &self.diagnostics
     }
