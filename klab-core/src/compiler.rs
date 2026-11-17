@@ -65,6 +65,23 @@ impl std::fmt::Display for CompilerDiagnostic {
     }
 }
 
+impl CompilerDiagnostic {
+    /// `path:line:column: message` (or just the message without a location),
+    /// without the severity — the caller prefixes the level itself.
+    pub fn location_and_message(&self) -> String {
+        match &self.location {
+            Some(loc) => format!(
+                "{}:{}:{}: {}",
+                loc.path.display(),
+                loc.line,
+                loc.column,
+                self.message
+            ),
+            None => self.message.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiagnosticLocation {
     pub path: PathBuf,
@@ -310,6 +327,59 @@ mod tests {
                 return output;
             }
         }
+    }
+
+    #[test]
+    fn location_and_message_with_location() {
+        let diag = CompilerDiagnostic {
+            severity: DiagnosticSeverity::Error,
+            message: "unresolved reference: foo".to_string(),
+            location: Some(DiagnosticLocation {
+                path: PathBuf::from("main.kt"),
+                line: 1,
+                column: 9,
+                line_end: 1,
+                column_end: 12,
+                line_content: None,
+            }),
+        };
+
+        assert_eq!(
+            diag.location_and_message(),
+            "main.kt:1:9: unresolved reference: foo"
+        );
+    }
+
+    #[test]
+    fn location_and_message_without_location() {
+        let diag = CompilerDiagnostic {
+            severity: DiagnosticSeverity::Error,
+            message: "something failed".to_string(),
+            location: None,
+        };
+
+        assert_eq!(diag.location_and_message(), "something failed");
+    }
+
+    #[test]
+    fn display_still_includes_severity() {
+        let diag = CompilerDiagnostic {
+            severity: DiagnosticSeverity::Error,
+            message: "unresolved reference: foo".to_string(),
+            location: Some(DiagnosticLocation {
+                path: PathBuf::from("main.kt"),
+                line: 1,
+                column: 9,
+                line_end: 1,
+                column_end: 12,
+                line_content: None,
+            }),
+        };
+
+        assert_eq!(
+            format!("{diag}"),
+            "error: main.kt:1:9: unresolved reference: foo"
+        );
     }
 
     #[test]
