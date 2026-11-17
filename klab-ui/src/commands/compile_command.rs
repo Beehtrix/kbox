@@ -65,7 +65,11 @@ fn report_response(
     cx: &mut Context<LogModel>,
 ) {
     for diag in &response.diagnostics {
-        logs.append(diag.severity.into(), format!("[{prefix}] {diag}"), cx);
+        logs.append_compiler(
+            diag.severity.into(),
+            format!("[{prefix}] {}", diag.location_and_message()),
+            cx,
+        );
     }
 
     if response.exit_code != 0 {

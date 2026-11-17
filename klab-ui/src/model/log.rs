@@ -49,13 +49,24 @@ impl LogModel {
         cx.emit(LogEvent::Cleared);
     }
 
-    pub fn append(&mut self, level: LogLevel, message: impl Into<String>, cx: &mut Context<Self>) {
+    fn append(&mut self, level: LogLevel, message: impl Into<String>, cx: &mut Context<Self>) {
         cx.emit(LogEvent::Appended(LogEntry {
             level,
             message: message.into(),
         }));
     }
 
+    /// A compiler output line.
+    pub fn append_compiler(
+        &mut self,
+        level: LogLevel,
+        message: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.append(level, message, cx);
+    }
+
+    /// A klab status message.
     pub fn info(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.append(LogLevel::Info, message, cx);
     }
@@ -70,5 +81,45 @@ impl LogModel {
 
     pub fn entries(&self) -> &[LogEntry] {
         &self.entries
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::{AppContext as _, TestAppContext};
+    use std::{cell::RefCell, rc::Rc};
+
+    #[gpui_kit::test]
+    fn append_paths_emit_levels(cx: &mut TestAppContext) {
+        let logs = cx.update(|cx| cx.new(|_| LogModel::new()));
+
+        // Subscribe from the model's own context, the same shape gpui-pre's
+        // own test helpers (`events`, `next_event`) use.
+        let received = Rc::new(RefCell::new(Vec::<LogLevel>::new()));
+        let _subscription = cx.update(|cx| {
+            logs.update(cx, |_, cx| {
+                let received = received.clone();
+                cx.subscribe(&logs, move |_, _, event: &LogEvent, _| {
+                    if let LogEvent::Appended(entry) = event {
+                        received.borrow_mut().push(entry.level.clone());
+                    }
+                })
+            })
+        });
+
+        cx.update(|cx| {
+            logs.update(cx, |logs, cx| {
+                logs.append_compiler(LogLevel::Error, "compiler line", cx);
+                logs.info("info line", cx);
+                logs.error("error line", cx);
+            });
+        });
+        cx.run_until_parked();
+
+        assert_eq!(
+            received.borrow().as_slice(),
+            &[LogLevel::Error, LogLevel::Info, LogLevel::Error]
+        );
     }
 }

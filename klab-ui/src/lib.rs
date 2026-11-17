@@ -9,6 +9,7 @@ mod model;
 mod outputs_panel;
 mod source_editor;
 mod status_line;
+mod str_util;
 pub mod theme;
 mod workspace;
 
