@@ -121,6 +121,11 @@ mod tests {
 
     #[gpui_kit::test]
     fn workspace_window_opens(cx: &mut TestAppContext) {
+        // crate::init installs the process-global Dispatchers; serialize
+        // with the dispatchers tests while this test installs and resets it.
+        let _guard = crate::dispatchers::TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         cx.update(|cx| {
             crate::init(cx);
             crate::AppState::init(DaemonService::offline("test daemon unavailable"), None, cx);

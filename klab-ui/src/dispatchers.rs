@@ -209,6 +209,12 @@ impl Dispatchers {
     }
 }
 
+/// Serializes tests that touch the process-global dispatcher state
+/// (`Dispatchers::install`/`reset`), including tests in other modules
+/// whose `crate::init` installs it.
+#[cfg(test)]
+pub(crate) static TEST_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -217,8 +223,6 @@ mod tests {
     use gpui_kit::TestAppContext;
 
     use super::*;
-
-    static TEST_MUTEX: Mutex<()> = Mutex::new(());
 
     #[gpui_kit::test]
     fn main_job_runs_on_main_thread(cx: &mut TestAppContext) {

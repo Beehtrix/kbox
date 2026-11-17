@@ -141,6 +141,11 @@ mod tests {
 
     #[gpui_kit::test]
     fn diagnostics_reach_the_editor_once(cx: &mut TestAppContext) {
+        // crate::init installs the process-global Dispatchers; serialize
+        // with the dispatchers tests and clean up on this thread (below).
+        let _guard = crate::dispatchers::TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         cx.update(crate::init);
         let (window, source) = cx.update(|cx| {
             gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -180,5 +185,10 @@ mod tests {
             .expect("render frame");
         cx.run_until_parked();
         assert_eq!(notifications.get(), 1);
+
+        // `crate::init` installs the process-global Dispatchers for this
+        // test's app; clear it on this thread so the next test's install
+        // does not drop it (and its app-bound task) cross-thread.
+        crate::dispatchers::Dispatchers::reset();
     }
 }
