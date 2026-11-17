@@ -4099,12 +4099,14 @@ name = "klab-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "async-trait",
  "futures",
  "gpui-kit",
  "klab-core",
  "klab-daemon-client",
  "log",
+ "notify",
  "serde_json",
  "tempfile",
  "tokio",

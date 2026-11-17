@@ -20,15 +20,23 @@ impl Command for CompileCommand {
         let code = self.code.clone();
         let output_dir = allocate_dir().expect("temp directory");
 
-        let (service, logs, kotlinc_sources) = _cx.read_global(|state: &AppState, cx| {
-            (
-                state.daemon.read(cx).service().clone(),
-                state.logs.clone(),
-                state
-                    .kotlinc_sources
-                    .as_ref()
-                    .map(|p| p.to_string_lossy().to_string()),
-            )
+        let (service, logs, file_system, kotlinc_sources) =
+            _cx.read_global(|state: &AppState, cx| {
+                (
+                    state.daemon.read(cx).service().clone(),
+                    state.logs.clone(),
+                    state.file_system.clone(),
+                    state
+                        .kotlinc_sources
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().to_string()),
+                )
+            });
+
+        // Point the OUTPUTS tree at the new dir before compiling, so
+        // artifacts appear in it as they are written.
+        file_system.update(_cx, |file_system, cx| {
+            file_system.set_root(output_dir.clone(), cx);
         });
 
         logs.update(_cx, |logs, cx| {

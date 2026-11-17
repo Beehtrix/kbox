@@ -35,6 +35,11 @@ impl LogPanel {
                     state.insert(format!("{}\n", entry.message), window, cx);
                 }
             });
+            // Entries arrive from background tasks (the compile command); the
+            // dock can reuse this panel's rendered element, so notify the
+            // panel itself to reliably mark the window dirty (see
+            // docs/gpui-macos-schedule-frame-bug.md).
+            cx.notify();
         });
 
         Self {

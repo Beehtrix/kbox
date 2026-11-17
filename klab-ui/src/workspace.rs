@@ -1,4 +1,5 @@
 use crate::log_panel::LogPanel;
+use crate::outputs_panel::OutputsPanel;
 use crate::source_editor::SourceEditor;
 use crate::status_line::StatusLine;
 use crate::{CommandDispatcher, CompileCommand};
@@ -6,7 +7,7 @@ use gpui_kit::base::v_flex;
 use gpui_kit::component::{
     IconName, TitleBar,
     button::{Button, ButtonRounded, ButtonVariants},
-    dock::{DockArea, DockLayout, DockSkin, ToggleZoom, panel_handle},
+    dock::{DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
 
@@ -24,7 +25,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
     )]);
 }
 
-/// The main window content: title bar above the dock with the SOURCE and log panels.
+/// The main window content: title bar above the dock with the OUTPUTS,
+/// SOURCE and log panels.
 pub struct Workspace {
     dock_area: Entity<DockArea>,
     source: Entity<SourceEditor>,
@@ -45,8 +47,11 @@ impl Workspace {
             .child(DockLayout::tabs().panel_view(source_panel, cx), None)
             .child(DockLayout::tabs().panel_view(log, cx), Some(log_width));
 
+        let outputs = panel_handle(cx.new(|cx| OutputsPanel::new(window, cx)));
+
         dock_area.update(cx, |area, cx| {
             area.set_center(center_layout, window, cx);
+            area.add_panel_view(outputs, DockPlacement::Left, Some(px(256.)), window, cx);
         });
 
         Self {
