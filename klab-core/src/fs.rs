@@ -1,0 +1,234 @@
+use std::ops::Deref;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, PartialEq)]
+pub enum FileSystemNode {
+    Folder {
+        name: String,
+        path: PathBuf,
+        children: Vec<FileSystemNode>,
+    },
+    File {
+        name: String,
+        path: PathBuf,
+    },
+}
+
+impl FileSystemNode {
+    pub fn name(&self) -> &str {
+        match self {
+            FileSystemNode::Folder { name, .. } => &name,
+            FileSystemNode::File { name, .. } => &name,
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        match self {
+            FileSystemNode::Folder { path, .. } => path.deref(),
+            FileSystemNode::File { path, .. } => path.deref(),
+        }
+    }
+}
+
+pub fn scan(dir: &Path) -> Option<FileSystemNode> {
+    fn do_scan(dir: &Path, current_depth: i8, max_depth: i8) -> Option<FileSystemNode> {
+        if current_depth >= max_depth {
+            return None;
+        }
+        let entries = dir.read_dir().ok()?;
+        let mut children: Vec<FileSystemNode> = Vec::new();
+
+        for entry in entries {
+            if let Ok(entry) = entry {
+                let Ok(file_type) = entry.file_type() else {
+                    continue;
+                };
+
+                if file_type.is_symlink() {
+                    continue;
+                } else if file_type.is_file() {
+                    children.push(FileSystemNode::File {
+                        name: entry.file_name().to_string_lossy().to_string(),
+                        path: entry.path(),
+                    });
+                } else if file_type.is_dir() {
+                    let result = do_scan(entry.path().as_path(), current_depth + 1, max_depth);
+                    if let Some(dir) = result {
+                        children.push(dir);
+                    }
+                }
+            }
+        }
+
+        let dir_name = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| dir.to_string_lossy().to_string());
+        // Making stable order of entries so they are more easily comparable later.
+        children.sort_by(|a, b| {
+            let a_is_file = matches!(a, FileSystemNode::File { .. });
+            let b_is_file = matches!(b, FileSystemNode::File { .. });
+
+            a_is_file
+                .cmp(&b_is_file)
+                .then_with(|| a.name().cmp(b.name()))
+        });
+        Some(FileSystemNode::Folder {
+            name: dir_name,
+            path: dir.to_path_buf(),
+            children,
+        })
+    }
+
+    do_scan(dir, 0, 8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    /// Depth of a node: a leaf counts 1, a folder 1 + its deepest child.
+    fn depth(node: &FileSystemNode) -> usize {
+        match node {
+            FileSystemNode::File { .. } => 1,
+            FileSystemNode::Folder { children, .. } => {
+                children.iter().map(depth).max().unwrap_or(0) + 1
+            }
+        }
+    }
+
+    /// Names of `node`'s direct children, in tree order.
+    fn child_names(node: &FileSystemNode) -> Vec<String> {
+        match node {
+            FileSystemNode::Folder { children, .. } => {
+                children.iter().map(|c| c.name().to_string()).collect()
+            }
+            FileSystemNode::File { .. } => Vec::new(),
+        }
+    }
+
+    /// Depth-first search for a node by absolute path.
+    fn find<'a>(node: &'a FileSystemNode, path: &Path) -> Option<&'a FileSystemNode> {
+        if node.path() == path {
+            return Some(node);
+        }
+        match node {
+            FileSystemNode::Folder { children, .. } => children.iter().find_map(|c| find(c, path)),
+            FileSystemNode::File { .. } => None,
+        }
+    }
+
+    #[test]
+    fn missing_root_is_none() {
+        let dir = tempdir().expect("tempdir");
+        let missing = dir.path().join("no-such-dir");
+        assert_eq!(scan(&missing), None);
+    }
+
+    #[test]
+    fn orders_dirs_first_then_files_alphabetically() {
+        let dir = tempdir().expect("tempdir");
+        fs::write(dir.path().join("b.txt"), "").expect("write b");
+        fs::write(dir.path().join("a.txt"), "").expect("write a");
+        fs::create_dir(dir.path().join("zdir")).expect("mkdir zdir");
+        fs::create_dir(dir.path().join("adir")).expect("mkdir adir");
+
+        let tree = scan(dir.path()).expect("scan");
+
+        assert_eq!(child_names(&tree), ["adir", "zdir", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn builds_nested_tree_with_absolute_paths() {
+        let dir = tempdir().expect("tempdir");
+        let klib = dir.path().join("build").join("klib");
+        fs::create_dir_all(&klib).expect("create klib");
+        fs::write(klib.join("a.js"), "").expect("write a.js");
+
+        let tree = scan(dir.path()).expect("scan");
+
+        let js = find(&tree, &klib.join("a.js")).expect("a.js in tree");
+        assert_eq!(js.name(), "a.js");
+        assert!(js.path().is_absolute());
+        assert_eq!(js.path(), klib.join("a.js").as_path());
+
+        let build = find(&tree, &dir.path().join("build")).expect("build in tree");
+        assert_eq!(child_names(build), ["klib"]);
+    }
+
+    #[test]
+    fn empty_dir_is_an_empty_folder() {
+        let dir = tempdir().expect("tempdir");
+        fs::create_dir(dir.path().join("empty")).expect("mkdir empty");
+
+        let tree = scan(dir.path()).expect("scan");
+
+        let empty = find(&tree, &dir.path().join("empty")).expect("empty in tree");
+        match empty {
+            FileSystemNode::Folder { children, .. } => assert!(children.is_empty()),
+            FileSystemNode::File { .. } => panic!("empty dir scanned as a file"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skips_symlinks() {
+        let dir = tempdir().expect("tempdir");
+        fs::write(dir.path().join("real.txt"), "").expect("write real");
+        fs::create_dir(dir.path().join("adir")).expect("mkdir adir");
+        std::os::unix::fs::symlink("real.txt", dir.path().join("link.txt"))
+            .expect("symlink to file");
+        std::os::unix::fs::symlink("adir", dir.path().join("linkdir")).expect("symlink to dir");
+
+        let tree = scan(dir.path()).expect("scan");
+
+        let mut got = child_names(&tree);
+        got.sort();
+        assert_eq!(got, vec!["adir", "real.txt"]);
+    }
+
+    #[test]
+    fn scan_is_depth_bounded() {
+        // fs-model-review.md: bounded depth ~8. Fixture is 12 levels deep,
+        // so an unbounded scan fails this test. Root counts as depth 1.
+        let dir = tempdir().expect("tempdir");
+        let mut deep = dir.path().to_path_buf();
+        for i in 0..12 {
+            deep = deep.join(format!("d{i}"));
+        }
+        fs::create_dir_all(&deep).expect("create chain");
+
+        let tree = scan(dir.path()).expect("scan");
+
+        assert!(depth(&tree) <= 8, "scan returned depth {}", depth(&tree));
+    }
+
+    #[test]
+    fn dotdot_suffixed_path_does_not_panic() {
+        // "/tmp/foo/.." is a valid, scannable directory (the parent of foo),
+        // but `Path::file_name()` of it is None — scan must not panic.
+        let dir = tempdir().expect("tempdir");
+        let odd = dir.path().join("..");
+
+        let tree = scan(&odd);
+
+        assert!(tree.is_some());
+    }
+
+    #[test]
+    fn root_folder_carries_its_name() {
+        let dir = tempdir().expect("tempdir");
+
+        let tree = scan(dir.path()).expect("scan");
+
+        let expected = dir
+            .path()
+            .file_name()
+            .expect("tempdir has a name")
+            .to_string_lossy()
+            .to_string();
+        assert_eq!(tree.name(), expected);
+    }
+}
