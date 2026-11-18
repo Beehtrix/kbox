@@ -15,7 +15,7 @@ klab-ui = { path = "klab-ui" }
 
 # Third-party crates (keep features minimal here; members add what they need)
 async-trait = "0.1"
-gpui-kit = { version = "0.10", features = ["tree-sitter-languages"] }
+gpui-kit = { git = "https://github.com/seclerp/gpui-kit.git", branch = "kbox", features = ["tree-sitter-languages"] }
 tokio = "1.54.0"
 futures = "0.3.34"
 anyhow = "1.0.104"

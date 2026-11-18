@@ -2320,8 +2320,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f4e5aff50636223b268a687ad5788ec54fa77c8e57ca9e53d158f19e0425d95"
+source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2363,8 +2362,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "607c90f6985ac2b96e54102338994eaea143aff521375c6f9e7fc7ecb3ba3646"
+source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2446,8 +2444,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "510a438db463e4fcaec876a0cf76c3bfd900bc407207b0bc8c6076f91c09591b"
+source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2773,8 +2770,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "228cc61c0a71c4908af2e903807a81d2deabc03ec0be7f22189d43cf552af098"
+source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "gpui-base",
  "gpui-component",
@@ -2790,8 +2786,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "655474e0a0069db561d7d4029f84de59e41c0f1afff2301b23e00329968d3148"
+source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "anyhow",
  "gpui-pre",
@@ -5942,7 +5937,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash 2.1.3",
  "rustls",
- "socket2 0.6.5",
+ "socket2 0.5.10",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -5980,7 +5975,7 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "once_cell",
- "socket2 0.6.5",
+ "socket2 0.5.10",
  "tracing",
  "windows-sys 0.61.2",
 ]
