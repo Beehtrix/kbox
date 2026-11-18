@@ -17,8 +17,8 @@ pub enum FileSystemNode {
 impl FileSystemNode {
     pub fn name(&self) -> &str {
         match self {
-            FileSystemNode::Folder { name, .. } => &name,
-            FileSystemNode::File { name, .. } => &name,
+            FileSystemNode::Folder { name, .. } => name,
+            FileSystemNode::File { name, .. } => name,
         }
     }
 
@@ -38,24 +38,22 @@ pub fn scan(dir: &Path) -> Option<FileSystemNode> {
         let entries = dir.read_dir().ok()?;
         let mut children: Vec<FileSystemNode> = Vec::new();
 
-        for entry in entries {
-            if let Ok(entry) = entry {
-                let Ok(file_type) = entry.file_type() else {
-                    continue;
-                };
+        for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
 
-                if file_type.is_symlink() {
-                    continue;
-                } else if file_type.is_file() {
-                    children.push(FileSystemNode::File {
-                        name: entry.file_name().to_string_lossy().to_string(),
-                        path: entry.path(),
-                    });
-                } else if file_type.is_dir() {
-                    let result = do_scan(entry.path().as_path(), current_depth + 1, max_depth);
-                    if let Some(dir) = result {
-                        children.push(dir);
-                    }
+            if file_type.is_symlink() {
+                continue;
+            } else if file_type.is_file() {
+                children.push(FileSystemNode::File {
+                    name: entry.file_name().to_string_lossy().to_string(),
+                    path: entry.path(),
+                });
+            } else if file_type.is_dir() {
+                let result = do_scan(entry.path().as_path(), current_depth + 1, max_depth);
+                if let Some(dir) = result {
+                    children.push(dir);
                 }
             }
         }

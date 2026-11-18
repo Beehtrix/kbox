@@ -71,6 +71,12 @@ impl KotlinProgram {
     }
 }
 
+impl Default for KotlinProgram {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KotlinModule {
     pub fn files(&self) -> &[KotlinFile] {
         self.files.as_slice()
