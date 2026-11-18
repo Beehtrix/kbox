@@ -195,8 +195,7 @@ pub async fn compile_js(
         compiler_version.or_else(|| std::env::var(crate::env::KOTLINC_SOURCES).ok());
 
     if output_folder.exists() {
-        clean_directory(output_folder)
-            .map_err(|e| anyhow!("Can't clean output directory: {e}"))?;
+        clean_directory(output_folder).map_err(|e| anyhow!("Can't clean output directory: {e}"))?;
     } else {
         create_directory(output_folder)
             .map_err(|e| anyhow!("Can't create output directory: {e}"))?;
