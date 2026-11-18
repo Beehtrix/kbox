@@ -22,11 +22,28 @@ From a checkout: `cargo run -p klab-desktop`.
 | `klab-daemon/` | Kotlin/JVM compiler worker daemon, Gradle | IntelliJ IDEA |
 | `docs/` | Design docs ([klab-research.md](docs/klab-research.md)) | — |
 | `proto/` | Shared Protocol Buffers protocol definitions (`daemon.proto`) | — |
-| `.junie/` | Shared Junie config; `klab-app/.junie` and `klab-daemon/.junie` are symlinks to it | — |
 
 The repo root can also be opened as a lightweight workspace for cross-cutting work.
 
 > On Windows, enable Developer Mode / `git config core.symlinks true` before cloning so the `.junie` symlinks are checked out as links.
+
+## The gpui-kit fork (submodule)
+
+`third_party/gpui-kit` is a submodule: a fork of [longbridge/gpui-kit](https://github.com/longbridge/gpui-kit) on the `kbox` branch (which is usually a branch from a latest stable tag). The Cargo workspace consumes it as a path dependency.
+
+**Checkout** — either of:
+
+```
+git clone --recurse-submodules <repo-url>
+git clone <repo-url> && cd kotlin-lab-cli && git submodule update --init --recursive
+```
+
+**Making changes to the fork**:
+
+1. Edit inside `third_party/gpui-kit` — `cargo build`/`test` picks changes up automatically.
+2. To keep a change: commit and push *inside the submodule* (branch `kbox`), then commit the resulting submodule pointer bump in this repo.
+
+Don't remove `exclude = ["third_party"]` from the root `Cargo.toml`; the fork brings its own Cargo workspace, and without the exclude cargo attaches its crates to klab's workspace and fails to resolve their `gpui` workspace dependency.
 
 ## CI/CD & Development
 
