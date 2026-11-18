@@ -2320,7 +2320,6 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.10.0"
-source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2362,7 +2361,6 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.10.0"
-source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2444,7 +2442,6 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "0.10.0"
-source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2770,7 +2767,6 @@ dependencies = [
 [[package]]
 name = "gpui-kit"
 version = "0.10.0"
-source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "gpui-base",
  "gpui-component",
@@ -2786,7 +2782,6 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "0.10.0"
-source = "git+https://github.com/seclerp/gpui-kit.git?branch=kbox#265cfe9bc2b9238326776c4db666ffefb2fcfff1"
 dependencies = [
  "anyhow",
  "gpui-pre",

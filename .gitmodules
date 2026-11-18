@@ -1,0 +1,4 @@
+[submodule "third_party/gpui-kit"]
+	path = third_party/gpui-kit
+	url = https://github.com/seclerp/gpui-kit.git
+	branch = kbox
