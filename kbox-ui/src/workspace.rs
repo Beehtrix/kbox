@@ -40,18 +40,16 @@ impl Workspace {
 
         let source = cx.new(|cx| SourceEditor::new("main.kt", window, cx));
         let source_panel = panel_handle(source.clone());
+
         let log = panel_handle(cx.new(|cx| LogPanel::new(window, cx)));
-
-        let log_width = window.viewport_size().width * LOG_WIDTH_FRACTION;
         let center_layout = DockLayout::h_split()
-            .child(DockLayout::tabs().panel_view(source_panel, cx), None)
-            .child(DockLayout::tabs().panel_view(log, cx), Some(log_width));
-
+            .child(DockLayout::tabs().panel_view(source_panel, cx), None);
         let outputs = panel_handle(cx.new(|cx| OutputsPanel::new(window, cx)));
 
         dock_area.update(cx, |area, cx| {
             area.set_center(center_layout, window, cx);
             area.add_panel_view(outputs, DockPlacement::Left, Some(px(256.)), window, cx);
+            area.add_panel_view(log, DockPlacement::Bottom, Some(px(256.)), window, cx);
         });
 
         Self {
