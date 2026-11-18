@@ -1,13 +1,15 @@
+use std::rc::Rc;
+
 use crate::log_panel::LogPanel;
 use crate::outputs_panel::OutputsPanel;
 use crate::source_editor::SourceEditor;
 use crate::status_line::StatusLine;
-use crate::{CommandDispatcher, CompileCommand};
+use crate::{AppState, CommandDispatcher, CompileCommand};
 use gpui_kit::base::v_flex;
 use gpui_kit::component::{
     Icon, IconName, TitleBar,
     button::{Button, ButtonVariants},
-    dock::{DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle},
+    dock::{ClosePanel, DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
 
@@ -18,11 +20,11 @@ const DOCK_CONTEXT: &str = "Dock";
 const LOG_WIDTH_FRACTION: f32 = 0.2;
 
 pub(crate) fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new(
-        "shift-escape",
-        ToggleZoom,
-        Some(DOCK_CONTEXT),
-    )]);
+    cx.bind_keys([
+        KeyBinding::new("shift-escape", ToggleZoom, Some(DOCK_CONTEXT)),
+        // §5.4: ⌘W closes the active closable tab; the fixed panels refuse.
+        KeyBinding::new("cmd-w", ClosePanel, Some(DOCK_CONTEXT)),
+    ]);
 }
 
 /// The main window content: title bar above the dock with the OUTPUTS,
@@ -31,19 +33,24 @@ pub struct Workspace {
     dock_area: Entity<DockArea>,
     source: Entity<SourceEditor>,
     status_line: Entity<StatusLine>,
+    /// The dock skin draws tab close buttons only while this handle lives and
+    /// [`DockSkin::set_close_button_visible`] was called on it.
+    _skin: Rc<DockSkin>,
 }
 
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (dock_area, _) = DockSkin::dock_area("main-dock", None, window, cx);
+        let (dock_area, skin) = DockSkin::dock_area("main-dock", None, window, cx);
+        // File tabs are closable; the fixed panels still refuse via `closable()`.
+        skin.set_close_button_visible(true, cx);
         let status_line = cx.new(StatusLine::new);
 
         let source = cx.new(|cx| SourceEditor::new("main.kt", window, cx));
         let source_panel = panel_handle(source.clone());
 
         let log = panel_handle(cx.new(|cx| LogPanel::new(window, cx)));
-        let center_layout = DockLayout::h_split()
-            .child(DockLayout::tabs().panel_view(source_panel, cx), None);
+        let center_layout =
+            DockLayout::h_split().child(DockLayout::tabs().panel_view(source_panel, cx), None);
         let outputs = panel_handle(cx.new(|cx| OutputsPanel::new(window, cx)));
 
         dock_area.update(cx, |area, cx| {
@@ -52,10 +59,21 @@ impl Workspace {
             area.add_panel_view(log, DockPlacement::Bottom, Some(px(256.)), window, cx);
         });
 
+        // Commands place file tabs through this model; give it the dock and
+        // the window they must place into. There is no close event to miss —
+        // the model tracks panels by weak handle.
+        AppState::global(cx)
+            .open_documents
+            .clone()
+            .update(cx, |documents, cx| {
+                documents.attach(dock_area.clone(), window.window_handle(), cx)
+            });
+
         Self {
             dock_area,
             source,
             status_line,
+            _skin: skin,
         }
     }
 
@@ -100,7 +118,11 @@ impl Workspace {
             .icon(Icon::new(IconName::Play).text_color(white()))
     }
 
-    fn toolbar_button(&mut self, id: impl Into<ElementId>, tooltip: impl Into<SharedString>) -> Button {
+    fn toolbar_button(
+        &mut self,
+        id: impl Into<ElementId>,
+        tooltip: impl Into<SharedString>,
+    ) -> Button {
         Button::new(id)
             .rounded(px(6.))
             .size(px(28.))

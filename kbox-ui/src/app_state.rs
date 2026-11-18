@@ -4,12 +4,14 @@ use std::path::PathBuf;
 
 use crate::DaemonModel;
 use crate::model::FileSystemModel;
+use crate::model::OpenDocumentsModel;
 use crate::model::log::LogModel;
 
 pub struct AppState {
     pub daemon: Entity<DaemonModel>,
     pub logs: Entity<LogModel>,
     pub file_system: Entity<FileSystemModel>,
+    pub open_documents: Entity<OpenDocumentsModel>,
     pub kotlinc_sources: Option<PathBuf>,
 }
 
@@ -20,10 +22,12 @@ impl AppState {
         let daemon = cx.new(|cx| DaemonModel::new(service, cx));
         let logs = cx.new(|_| LogModel::new());
         let file_system = cx.new(|cx| FileSystemModel::new(cx));
+        let open_documents = cx.new(|_| OpenDocumentsModel::new());
         cx.set_global(Self {
             daemon,
             logs,
             file_system,
+            open_documents,
             kotlinc_sources,
         });
     }

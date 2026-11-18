@@ -12,7 +12,7 @@ use gpui_kit::component::{
 use gpui_kit::*;
 
 use crate::model::FileSystemModel;
-use crate::{AppState, theme};
+use crate::{AppState, CommandDispatcher, OpenFileCommand, theme};
 use kbox_core::fs::FileSystemNode;
 
 /// The OUTPUTS panel: a live tree of the files the compiler wrote.
@@ -208,7 +208,33 @@ impl Render for OutputsPanel {
         );
 
         let body = if has_output {
-            tree(&self.tree_state, render_row).into_any_element()
+            // Double-clicking a file opens it; the panel handle is weak so
+            // the row renderer never keeps the panel alive.
+            let panel = cx.entity().downgrade();
+            tree(&self.tree_state, move |ix, entry, selected, window, cx| {
+                let item = render_row(ix, entry, selected, window, cx);
+                // Folders expand from their chevron; only files open.
+                if entry.is_folder() {
+                    return item;
+                }
+                // Capture only the id — a row's id is the full file path —
+                // because cloning the entry would deep-clone its subtree
+                // (the tree component's own renderer does the same).
+                let path = PathBuf::from(entry.item().id.as_str());
+                let panel = panel.clone();
+                item.on_click(move |event: &ClickEvent, _, cx| {
+                    if event.click_count() < 2 {
+                        return;
+                    }
+                    let Some(panel) = panel.upgrade() else {
+                        return;
+                    };
+                    panel.update(cx, |_, cx| {
+                        CommandDispatcher::dispatch(OpenFileCommand { path: path.clone() }, cx)
+                    });
+                })
+            })
+            .into_any_element()
         } else {
             // §5.3: an empty panel body is a single centered dim line.
             let theme = cx.theme();

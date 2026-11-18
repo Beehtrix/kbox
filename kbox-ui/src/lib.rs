@@ -3,6 +3,7 @@
 mod app_state;
 pub mod commands;
 pub mod dispatchers;
+mod file_view;
 pub mod gpui;
 mod log_panel;
 mod model;
@@ -14,10 +15,11 @@ pub mod theme;
 mod workspace;
 
 pub use app_state::AppState;
-pub use commands::{Command, CommandDispatcher, CompileCommand};
+pub use commands::{Command, CommandDispatcher, CompileCommand, OpenFileCommand};
 pub use dispatchers::{DispatchError, Dispatchers, Handle};
+pub use file_view::{Content, FileView};
 pub use log_panel::LogPanel;
-pub use model::DaemonModel;
+pub use model::{DaemonModel, OpenDocumentsModel};
 pub use outputs_panel::OutputsPanel;
 pub use source_editor::{Diagnostics, SourceEditor};
 pub use status_line::StatusLine;
