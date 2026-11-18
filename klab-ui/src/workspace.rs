@@ -5,8 +5,8 @@ use crate::status_line::StatusLine;
 use crate::{CommandDispatcher, CompileCommand};
 use gpui_kit::base::v_flex;
 use gpui_kit::component::{
-    IconName, TitleBar,
-    button::{Button, ButtonRounded, ButtonVariants},
+    Icon, IconName, TitleBar,
+    button::{Button, ButtonVariants},
     dock::{DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle},
 };
 use gpui_kit::*;
@@ -93,16 +93,21 @@ impl Workspace {
 
     fn compile_button(&mut self) -> impl IntoElement {
         let source = self.source.clone();
-        Button::new("run")
+        self.toolbar_button("compile", "Compile")
             .on_click(move |_, _, cx| {
                 let code = source.read(cx).code(cx);
                 CommandDispatcher::dispatch(CompileCommand { code, args: vec![] }, cx);
             })
             .success()
-            .icon(IconName::Play)
-            .rounded(ButtonRounded::Small)
-            .size(px(32.))
-            .tooltip("Run")
+            .icon(Icon::new(IconName::Play).text_color(white()))
+    }
+
+    fn toolbar_button(&mut self, id: impl Into<ElementId>, tooltip: impl Into<SharedString>) -> Button {
+        Button::new(id)
+            .rounded(px(6.))
+            .size(px(28.))
+            .m(px(8.))
+            .tooltip(tooltip)
     }
 }
 
