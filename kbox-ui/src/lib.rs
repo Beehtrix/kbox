@@ -2,6 +2,7 @@
 
 mod app_state;
 pub mod commands;
+mod compiler_args;
 pub mod dispatchers;
 mod file_view;
 pub mod gpui;

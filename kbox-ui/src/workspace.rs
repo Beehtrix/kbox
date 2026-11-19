@@ -1,17 +1,17 @@
 use std::rc::Rc;
 
+use crate::compiler_args::{parse_args, stage_label};
 use crate::log_panel::LogPanel;
 use crate::outputs_panel::OutputsPanel;
 use crate::source_editor::SourceEditor;
 use crate::status_line::StatusLine;
 use crate::{AppState, CommandDispatcher, CompileCommand};
 use gpui_kit::base::v_flex;
-use gpui_kit::component::{
-    Icon, IconName, TitleBar,
-    button::{Button, ButtonVariants},
-    dock::{ClosePanel, DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle},
-};
+use gpui_kit::component::{button::{Button, ButtonVariants}, dock::{ClosePanel, DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle}, input::{Textarea, TextareaState}, popover::Popover, Icon, IconName, Sizable, TitleBar};
 use gpui_kit::*;
+use kbox_core::{Compiler, js_pipeline};
+use std::collections::BTreeMap;
+use gpui_kit::component::Size;
 
 /// Key context of the dock region; dock actions are bound only inside it.
 const DOCK_CONTEXT: &str = "Dock";
@@ -29,6 +29,9 @@ pub(crate) fn bind_keys(cx: &mut App) {
 pub struct Workspace {
     dock_area: Entity<DockArea>,
     source: Entity<SourceEditor>,
+    /// Per-stage compiler args editors, keyed by pipeline stage. The editor
+    /// text is the session's args: it survives popup reopen, discarded on exit.
+    args_editors: BTreeMap<Compiler, Entity<TextareaState>>,
     status_line: Entity<StatusLine>,
     /// The dock skin draws tab close buttons only while this handle lives and
     /// [`DockSkin::set_close_button_visible`] was called on it.
@@ -44,6 +47,20 @@ impl Workspace {
 
         let source = cx.new(|cx| SourceEditor::new("main.kt", window, cx));
         let source_panel = panel_handle(source.clone());
+
+        let args_editors = js_pipeline()
+            .iter()
+            .map(|stage| {
+                (
+                    *stage,
+                    cx.new(|cx| {
+                        TextareaState::new(window, cx)
+                            .auto_grow(2, 6)
+                            .placeholder("One compiler argument per line")
+                    }),
+                )
+            })
+            .collect();
 
         let log = panel_handle(cx.new(|cx| LogPanel::new(window, cx)));
         let center_layout =
@@ -69,29 +86,31 @@ impl Workspace {
         Self {
             dock_area,
             source,
+            args_editors,
             status_line,
             _skin: skin,
         }
     }
 
-    fn workspace(&mut self) -> impl IntoElement {
+    fn workspace(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("workspace")
             .size_full()
-            .child(self.title_bar())
+            .child(self.title_bar(cx))
             .child(self.dock_area())
             .child(self.status_line.clone())
     }
 
-    fn title_bar(&mut self) -> impl IntoElement {
+    fn title_bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         TitleBar::new()
             .child(div().flex_1().flex().justify_start().child("kbox"))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap_1()
-                    .child(self.compile_button()),
+                    .gap_0p5()
+                    .child(self.compile_button())
+                    .child(self.compiler_args_button(cx)),
             )
             .child(div().flex_1())
     }
@@ -106,13 +125,57 @@ impl Workspace {
 
     fn compile_button(&mut self) -> impl IntoElement {
         let source = self.source.clone();
+        let args_editors = self.args_editors.clone();
         self.toolbar_button("compile", "Compile")
             .on_click(move |_, _, cx| {
                 let code = source.read(cx).code(cx);
-                CommandDispatcher::dispatch(CompileCommand { code, args: vec![] }, cx);
+                let args = args_editors
+                    .iter()
+                    .map(|(stage, editor)| {
+                        let text = editor.read(cx).text().to_string();
+                        (*stage, parse_args(&text))
+                    })
+                    .collect();
+                CommandDispatcher::dispatch(CompileCommand { code, args }, cx);
             })
             .success()
             .icon(Icon::new(IconName::Play).text_color(white()))
+    }
+
+    /// Gear toggle next to compile: opens the per-stage args editors.
+    fn compiler_args_button(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let first_stage = js_pipeline().first().expect("pipeline has stages");
+        let focus_handle = self.args_editors[first_stage]
+            .read(cx)
+            .focus_handle(cx)
+            .clone();
+        Popover::new("compiler-args")
+            .trigger(
+                self.toolbar_button("compiler-args", "Compiler arguments")
+                    .icon(Icon::new(IconName::Settings)),
+            )
+            .track_focus(&focus_handle)
+            .child(self.compiler_args_popup())
+    }
+
+    /// The popover content: one args editor section per pipeline stage.
+    fn compiler_args_popup(&self) -> impl IntoElement {
+        v_flex().gap_2().w(px(340.)).children(
+            js_pipeline()
+                .iter()
+                .map(|stage| self.stage_args_editor(stage)),
+        )
+    }
+
+    /// One labeled textarea editing a stage's args.
+    fn stage_args_editor(&self, stage: &Compiler) -> impl IntoElement {
+        v_flex()
+            .gap_1()
+            .child(stage_label(*stage))
+            .child(
+                Textarea::new(&self.args_editors[stage])
+                    .with_size(Size::Large)
+            )
     }
 
     fn toolbar_button(
@@ -129,8 +192,8 @@ impl Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Self::workspace(self)
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Self::workspace(self, cx)
     }
 }
 

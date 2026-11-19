@@ -4,14 +4,16 @@ use crate::model::log::LogModel;
 use anyhow::Error;
 use async_trait::async_trait;
 use gpui_kit::{AsyncApp, Context};
-use kbox_core::{CompileResponse, compile_js};
+use kbox_core::{CompileResponse, Compiler, compile_js};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 /// Compiles a snippet through the daemon.
 pub struct CompileCommand {
     pub code: String,
-    pub args: Vec<String>,
+    /// Custom compiler args per pipeline stage.
+    pub args: BTreeMap<Compiler, Vec<String>>,
 }
 
 #[async_trait(?Send)]
@@ -44,7 +46,7 @@ impl Command for CompileCommand {
             logs.info("Starting Kotlin/JS compilation…", cx);
         });
 
-        let pipeline_result = compile_js(&service, kotlinc_sources, code, &output_dir)
+        let pipeline_result = compile_js(&service, kotlinc_sources, code, &output_dir, &self.args)
             .await
             .unwrap();
 

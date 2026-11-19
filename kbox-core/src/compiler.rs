@@ -1,13 +1,23 @@
 use crate::program::{KotlinFile, KotlinProgram};
 use anyhow::{Error, anyhow};
+use std::collections::BTreeMap;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd)]
 pub enum Compiler {
     KtToJsKlib,
     KlibToJs,
+}
+
+/// Stages of the Kotlin/JS pipeline, in execution order.
+///
+/// The single source of truth for the args editors the UI renders — one per
+/// stage — and for tests. New targets add new pipeline functions; callers
+/// never hardcode the stage list.
+pub fn js_pipeline() -> &'static [Compiler] {
+    &[Compiler::KtToJsKlib, Compiler::KlibToJs]
 }
 
 pub trait CompilerExecutor {
@@ -151,18 +161,34 @@ fn build_request(
     }
 }
 
+/// Required per-stage args, followed by the user's custom args.
+fn stage_args(custom_args: &[String]) -> Vec<String> {
+    let mut args = vec!["-ir-output-name".to_string(), "main".to_string()];
+    args.extend(custom_args.iter().cloned());
+    args
+}
+
+/// The user's args for `stage`, or none when the map has no entry.
+fn stage_args_for<'a>(
+    custom_args: &'a BTreeMap<Compiler, Vec<String>>,
+    stage: &Compiler,
+) -> &'a [String] {
+    custom_args.get(stage).map_or(&[], Vec::as_slice)
+}
+
 async fn compile_kt_to_js_klib(
     compiler_executor: &impl CompilerExecutor,
     compiler_version: Option<String>,
     sources: &[PathBuf],
     klib_dir: &Path,
+    custom_args: &[String],
 ) -> Result<CompileResponse, Error> {
     let request = build_request(
         Compiler::KtToJsKlib,
         compiler_version,
         sources,
         klib_dir,
-        vec!["-ir-output-name".to_string(), "main".to_string()],
+        stage_args(custom_args),
     );
 
     compiler_executor.compile(request).await
@@ -173,13 +199,14 @@ async fn compile_klib_to_js(
     compiler_version: Option<String>,
     klib_dir: &Path,
     js_dir: &Path,
+    custom_args: &[String],
 ) -> Result<CompileResponse, Error> {
     let request = build_request(
         Compiler::KlibToJs,
         compiler_version,
         &[klib_dir.to_path_buf()],
         js_dir,
-        vec!["-ir-output-name".to_string(), "main".to_string()],
+        stage_args(custom_args),
     );
 
     compiler_executor.compile(request).await
@@ -190,6 +217,7 @@ pub async fn compile_js(
     compiler_version: Option<String>,
     input_code: String,
     output_folder: &Path,
+    custom_args: &BTreeMap<Compiler, Vec<String>>,
 ) -> Result<PipelineResponse, Error> {
     let compiler_version =
         compiler_version.or_else(|| std::env::var(crate::env::KOTLINC_SOURCES).ok());
@@ -218,11 +246,21 @@ pub async fn compile_js(
         compiler_version.clone(),
         input_files.as_slice(),
         &klib_dir,
+        stage_args_for(custom_args, &Compiler::KtToJsKlib),
     )
     .await?;
 
     let js_response = if klib_response.exit_code == 0 {
-        Some(compile_klib_to_js(compiler_executor, compiler_version, &klib_dir, &js_dir).await?)
+        Some(
+            compile_klib_to_js(
+                compiler_executor,
+                compiler_version,
+                &klib_dir,
+                &js_dir,
+                stage_args_for(custom_args, &Compiler::KlibToJs),
+            )
+            .await?,
+        )
     } else {
         None
     };
@@ -391,6 +429,7 @@ mod tests {
             None,
             "fun main() {}".to_string(),
             &out,
+            &BTreeMap::new(),
         ))
         .expect("pipeline should succeed");
 
@@ -409,12 +448,63 @@ mod tests {
     }
 
     #[test]
+    fn test_pipeline_passes_per_stage_custom_args() {
+        let out = std::env::temp_dir().join("kbox_test_pipeline_custom_args");
+        let executor = FakeExecutor::new(&[0, 0]);
+        let mut custom_args = BTreeMap::new();
+        custom_args.insert(Compiler::KtToJsKlib, vec!["-nowarn".to_string()]);
+        custom_args.insert(Compiler::KlibToJs, vec!["-Xjs-strict".to_string()]);
+
+        let response = block_on(compile_js(
+            &executor,
+            None,
+            "fun main() {}".to_string(),
+            &out,
+            &custom_args,
+        ))
+        .expect("pipeline should succeed");
+
+        assert_eq!(response.klib.exit_code, 0);
+        let requests = executor.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            requests[0].args,
+            vec![
+                "-ir-output-name".to_string(),
+                "main".to_string(),
+                "-nowarn".to_string()
+            ]
+        );
+        assert_eq!(
+            requests[1].args,
+            vec![
+                "-ir-output-name".to_string(),
+                "main".to_string(),
+                "-Xjs-strict".to_string()
+            ]
+        );
+
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    #[test]
+    fn js_pipeline_lists_the_js_stages_in_execution_order() {
+        assert_eq!(js_pipeline(), &[Compiler::KtToJsKlib, Compiler::KlibToJs]);
+    }
+
+    #[test]
     fn test_pipeline_skips_js_stage_after_failed_klib() {
         let out = std::env::temp_dir().join("kbox_test_pipeline_failure");
         let executor = FakeExecutor::new(&[1]);
 
-        let response = block_on(compile_js(&executor, None, "fun main( {".to_string(), &out))
-            .expect("pipeline itself should not fail");
+        let response = block_on(compile_js(
+            &executor,
+            None,
+            "fun main( {".to_string(),
+            &out,
+            &BTreeMap::new(),
+        ))
+        .expect("pipeline itself should not fail");
 
         assert_eq!(response.klib.exit_code, 1);
         assert!(response.js.is_none());
@@ -488,6 +578,7 @@ mod tests {
             Some("/custom/kotlinc/sources".to_string()),
             "fun main() {}".to_string(),
             &out,
+            &BTreeMap::new(),
         ))
         .expect("pipeline should succeed");
 
@@ -520,6 +611,7 @@ mod tests {
             None,
             "fun main() {}".to_string(),
             &out,
+            &BTreeMap::new(),
         ))
         .expect("pipeline should succeed");
 
