@@ -20,7 +20,7 @@ pub struct OutputsPanel {
     model: Entity<FileSystemModel>,
     tree_state: Entity<TreeState>,
     focus_handle: FocusHandle,
-    collapsed: HashSet<PathBuf>,
+    expanded: HashSet<PathBuf>,
     tracked_root: Option<PathBuf>,
     _subscriptions: Vec<Subscription>,
 }
@@ -49,10 +49,10 @@ impl OutputsPanel {
                 let path = PathBuf::from(id_of(event).as_str());
                 match event {
                     TreeEvent::Expanded(_) => {
-                        this.collapsed.remove(&path);
+                        this.expanded.insert(path);
                     }
                     TreeEvent::Collapsed(_) => {
-                        this.collapsed.insert(path);
+                        this.expanded.remove(&path);
                     }
                 }
             },
@@ -62,7 +62,7 @@ impl OutputsPanel {
             model,
             tree_state,
             focus_handle,
-            collapsed: HashSet::new(),
+            expanded: HashSet::new(),
             tracked_root: None,
             _subscriptions: subscriptions,
         };
@@ -76,15 +76,18 @@ impl OutputsPanel {
     fn sync_tree(&mut self, model: &Entity<FileSystemModel>, cx: &mut Context<Self>) {
         let model = model.read(cx);
         let root = model.root().map(Path::to_path_buf);
-        if root != self.tracked_root {
-            // Fresh output dir → fully expanded tree.
-            self.collapsed.clear();
+        let fresh = if root != self.tracked_root {
+            // Fresh output dir → reseed the default expansion.
+            self.expanded.clear();
             self.tracked_root = root;
-        }
+            true
+        } else {
+            false
+        };
         let items = match model.tree() {
             Some(FileSystemNode::Folder { children, .. }) => children
                 .iter()
-                .map(|child| to_item(child, &self.collapsed))
+                .map(|child| to_item(fresh, child, &mut self.expanded, 0))
                 .collect(),
             _ => Vec::new(),
         };
@@ -101,14 +104,29 @@ fn id_of(event: &TreeEvent) -> &SharedString {
 }
 
 /// Converts one scan node into a tree row, restoring its expand/collapse state.
-fn to_item(node: &FileSystemNode, collapsed: &HashSet<PathBuf>) -> TreeItem {
+///
+/// If `fresh`, seed the first 3 layers of folders as expanded.
+fn to_item(
+    fresh: bool,
+    node: &FileSystemNode,
+    expanded: &mut HashSet<PathBuf>,
+    depth: u8,
+) -> TreeItem {
     let item = TreeItem::new(
         node.path().to_string_lossy().into_owned(),
         node.name().to_string(),
     );
     if let FileSystemNode::Folder { children, path, .. } = node {
-        item.children(children.iter().map(|child| to_item(child, collapsed)))
-            .expanded(!collapsed.contains(path))
+        if fresh && depth <= 2 {
+            expanded.insert(path.clone());
+        }
+
+        item.children(
+            children
+                .iter()
+                .map(|child| to_item(fresh, child, expanded, depth + 1)),
+        )
+        .expanded(expanded.contains(path))
     } else {
         item
     }
@@ -296,37 +314,52 @@ mod tests {
         }
     }
 
-    #[test]
-    fn to_item_maps_paths_ids_and_expansion() {
+    /// `/out` → `js` → `main` → `deep`, with one file at the bottom.
+    fn nested() -> FileSystemNode {
         let file = FileSystemNode::File {
-            name: "main.mjs".into(),
-            path: "/out/js/main.mjs".into(),
+            name: "deep.mjs".into(),
+            path: "/out/js/main/deep/deep.mjs".into(),
         };
-        let js = node("/out/js", vec![file]);
-        let out = node("/out", vec![js]);
+        let mut tree = node("/out/js/main/deep", vec![file]);
+        for dir in ["/out/js/main", "/out/js", "/out"] {
+            tree = node(dir, vec![tree]);
+        }
+        tree
+    }
 
-        let item = to_item(&out, &HashSet::new());
+    #[test]
+    fn to_item_expands_first_layers_for_fresh_dir() {
+        let mut expanded = HashSet::new();
+        let item = to_item(true, &nested(), &mut expanded, 0);
         assert_eq!(
             flattened(&item),
             vec![
                 ("/out".into(), true),
                 ("/out/js".into(), true),
-                ("/out/js/main.mjs".into(), false),
+                ("/out/js/main".into(), true),
+                // The 4th layer is past the default expansion.
+                ("/out/js/main/deep".into(), false),
+                ("/out/js/main/deep/deep.mjs".into(), false),
             ]
         );
+    }
 
-        // A collapsed path collapses only that folder; its children stay
-        // attached for when it is expanded again.
-        let mut collapsed = HashSet::new();
-        collapsed.insert(PathBuf::from("/out/js"));
-        let item = to_item(&out, &collapsed);
+    #[test]
+    fn to_item_restores_expansion_on_rescan() {
+        // What the user left open survives a rescan of the same output dir.
+        let mut expanded = HashSet::from([PathBuf::from("/out/js")]);
+        let item = to_item(false, &nested(), &mut expanded, 0);
         assert_eq!(
             flattened(&item),
             vec![
-                ("/out".into(), true),
-                ("/out/js".into(), false),
-                ("/out/js/main.mjs".into(), false),
+                ("/out".into(), false),
+                ("/out/js".into(), true),
+                ("/out/js/main".into(), false),
+                ("/out/js/main/deep".into(), false),
+                ("/out/js/main/deep/deep.mjs".into(), false),
             ]
         );
+        // Nothing was re-expanded behind the user's back.
+        assert_eq!(expanded, HashSet::from([PathBuf::from("/out/js")]));
     }
 }
