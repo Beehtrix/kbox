@@ -80,6 +80,10 @@ type(scope): Summary
   violate one, fix the code — or state the exception explicitly and why it's deliberate.
 - Keep changes scoped to one side unless the task is explicitly cross-cutting.
 - Don't hand-edit generated code (prost/gRPC stubs on both sides).
+- **New UI elements get their own view method or function** — don't inline element construction in
+  the parent's render chain. One method per element (`fn my_popup(&mut self, cx) -> impl IntoElement`),
+  kept simple; extract a shared styling helper when several elements repeat it (see `toolbar_button`
+  in `kbox-ui/src/workspace.rs`).
 - Test gotchas: `#[test]` is shadowed by the `gpui_kit` glob import — alias it on import;
   cross-entity `Context::subscribe` never delivers in tests.
 
