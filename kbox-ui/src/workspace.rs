@@ -7,11 +7,17 @@ use crate::source_editor::SourceEditor;
 use crate::status_line::StatusLine;
 use crate::{AppState, CommandDispatcher, CompileCommand};
 use gpui_kit::base::v_flex;
-use gpui_kit::component::{button::{Button, ButtonVariants}, dock::{ClosePanel, DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle}, input::{Textarea, TextareaState}, popover::Popover, Icon, IconName, Sizable, TitleBar};
+use gpui_kit::component::Size;
+use gpui_kit::component::{
+    Icon, IconName, Sizable, TitleBar,
+    button::{Button, ButtonVariants},
+    dock::{ClosePanel, DockArea, DockLayout, DockPlacement, DockSkin, ToggleZoom, panel_handle},
+    input::{Textarea, TextareaState},
+    popover::Popover,
+};
 use gpui_kit::*;
 use kbox_core::{Compiler, js_pipeline};
 use std::collections::BTreeMap;
-use gpui_kit::component::Size;
 
 /// Key context of the dock region; dock actions are bound only inside it.
 const DOCK_CONTEXT: &str = "Dock";
@@ -108,7 +114,7 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap_0p5()
+                    .gap_3()
                     .child(self.compile_button())
                     .child(self.compiler_args_button(cx)),
             )
@@ -172,10 +178,7 @@ impl Workspace {
         v_flex()
             .gap_1()
             .child(stage_label(*stage))
-            .child(
-                Textarea::new(&self.args_editors[stage])
-                    .with_size(Size::Large)
-            )
+            .child(Textarea::new(&self.args_editors[stage]).with_size(Size::Large))
     }
 
     fn toolbar_button(
@@ -186,7 +189,6 @@ impl Workspace {
         Button::new(id)
             .rounded(px(6.))
             .size(px(28.))
-            .m(px(8.))
             .tooltip(tooltip)
     }
 }
