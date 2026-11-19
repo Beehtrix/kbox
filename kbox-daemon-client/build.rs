@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::set_var("PROTOC", protoc_path);
     }
 
-    tonic_build::configure().compile_protos(&["../proto/daemon.proto"], &["../proto"])?;
+    tonic_prost_build::configure().compile_protos(&["../proto/daemon.proto"], &["../proto"])?;
     println!("cargo:rerun-if-changed=../proto/daemon.proto");
 
     if std::env::var(KBOX_SKIP_DAEMON_BUILD).is_err() {
