@@ -50,7 +50,7 @@ Don't remove `exclude = ["third_party"]` from the root `Cargo.toml`; the fork br
 Continuous integration automatically runs on all pushes and pull requests to `main`:
 - **Gradle Wrapper Validation**: Verifies wrapper JAR checksum integrity.
 - **Daemon Build & Test**: Compiles Kotlin daemon and executes JUnit tests (`cd kbox-daemon && ./gradlew check installDist`).
-- **Rust Code Quality**: Enforces formatting (`cargo fmt --all -- --check`) and strict Clippy lints (`cargo clippy --workspace --all-targets --all-features -- -D warnings`).
+- **Rust Code Quality**: Enforces formatting on workspace crates (`cargo fmt -- --check`; `--all` would also touch the vendored `third_party` submodule) and strict Clippy lints (`cargo clippy --workspace --all-targets --all-features -- -D warnings`).
 - **Integration Tests**: Executes Rust workspace test suite and live daemon lifecycle gRPC integration test (`cargo test --workspace`).
 - **Security Audit**: Scans dependencies for known vulnerabilities (`cargo-audit`).
 

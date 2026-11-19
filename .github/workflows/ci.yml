@@ -65,7 +65,8 @@ jobs:
           ./gradlew check installDist --no-daemon
 
       - name: Check Rust Formatting
-        run: cargo fmt --all -- --check
+        # Do not use --all here: it would include third_party libs into the check
+        run: cargo fmt -- --check
 
       - name: Run Clippy Lints
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
