@@ -25,7 +25,15 @@ From a checkout: `cargo run -p kbox-desktop`.
 
 The repo root can also be opened as a lightweight workspace for cross-cutting work.
 
-> On Windows, enable Developer Mode / `git config core.symlinks true` before cloning so the `.junie` symlinks are checked out as links.
+## AI assistants
+
+Agent instructions live in [.ai/AGENTS.md](.ai/AGENTS.md) — the single file to edit.
+`AGENTS.md`, `CLAUDE.md`, `.junie/AGENTS.md` and `kbox-daemon/AGENTS.md` are symlinks to it,
+so Junie, Claude Code and Codex all pick it up, including when `kbox-daemon/` is opened
+standalone in IntelliJ IDEA. `.ai/rust-guidelines.md` holds the Rust coding guidelines agents
+must follow.
+
+> On Windows, enable Developer Mode / `git config core.symlinks true` before cloning so the symlinked files (the AI adapters above, `kbox-daemon/.junie`) are checked out as links.
 
 ## The gpui-kit fork (submodule)
 
