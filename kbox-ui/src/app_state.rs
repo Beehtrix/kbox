@@ -21,7 +21,7 @@ impl AppState {
     pub fn init(service: DaemonService, kotlinc_sources: Option<PathBuf>, cx: &mut App) {
         let daemon = cx.new(|cx| DaemonModel::new(service, cx));
         let logs = cx.new(|_| LogModel::new());
-        let file_system = cx.new(|cx| FileSystemModel::new(cx));
+        let file_system = cx.new(FileSystemModel::new);
         let open_documents = cx.new(|_| OpenDocumentsModel::new());
         cx.set_global(Self {
             daemon,

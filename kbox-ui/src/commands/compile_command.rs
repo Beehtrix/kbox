@@ -5,7 +5,7 @@ use anyhow::Error;
 use async_trait::async_trait;
 use gpui_kit::{AsyncApp, Context};
 use kbox_core::{CompileResponse, compile_js};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 /// Compiles a snippet through the daemon.
@@ -61,7 +61,7 @@ fn report_response(
     logs: &mut LogModel,
     response: CompileResponse,
     prefix: &str,
-    output_dir: &PathBuf,
+    output_dir: &Path,
     cx: &mut Context<LogModel>,
 ) {
     for diag in &response.diagnostics {

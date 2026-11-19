@@ -125,7 +125,7 @@ mod tests {
         let dir = tempdir().expect("tempdir");
         std::fs::write(dir.path().join("a.js"), "").expect("write a.js");
 
-        let model = cx.update(|cx| cx.new(|cx| FileSystemModel::new(cx)));
+        let model = cx.update(|cx| cx.new(FileSystemModel::new));
         cx.update(|cx| {
             model.update(cx, |model, cx| model.set_root(dir.path().to_path_buf(), cx));
         });
@@ -147,7 +147,7 @@ mod tests {
         cx.executor().allow_parking();
 
         let dir = tempdir().expect("tempdir");
-        let model = cx.update(|cx| cx.new(|cx| FileSystemModel::new(cx)));
+        let model = cx.update(|cx| cx.new(FileSystemModel::new));
         cx.update(|cx| {
             model.update(cx, |model, cx| model.set_root(dir.path().to_path_buf(), cx));
         });
@@ -183,7 +183,7 @@ mod tests {
         std::fs::write(first.path().join("first.txt"), "").expect("write first");
         std::fs::write(second.path().join("second.txt"), "").expect("write second");
 
-        let model = cx.update(|cx| cx.new(|cx| FileSystemModel::new(cx)));
+        let model = cx.update(|cx| cx.new(FileSystemModel::new));
         cx.update(|cx| {
             model.update(cx, |model, cx| {
                 model.set_root(first.path().to_path_buf(), cx)

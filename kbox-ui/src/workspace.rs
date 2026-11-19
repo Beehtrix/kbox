@@ -16,9 +16,6 @@ use gpui_kit::*;
 /// Key context of the dock region; dock actions are bound only inside it.
 const DOCK_CONTEXT: &str = "Dock";
 
-/// Initial share of the window width given to the log panel. The splitter is user-resizable.
-const LOG_WIDTH_FRACTION: f32 = 0.2;
-
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("shift-escape", ToggleZoom, Some(DOCK_CONTEXT)),

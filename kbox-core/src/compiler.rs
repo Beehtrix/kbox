@@ -189,7 +189,7 @@ pub async fn compile_js(
     compiler_executor: &impl CompilerExecutor,
     compiler_version: Option<String>,
     input_code: String,
-    output_folder: &PathBuf,
+    output_folder: &Path,
 ) -> Result<PipelineResponse, Error> {
     let compiler_version =
         compiler_version.or_else(|| std::env::var(crate::env::KOTLINC_SOURCES).ok());
