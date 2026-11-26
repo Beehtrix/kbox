@@ -73,6 +73,15 @@ type(scope): Summary
 - gpui-kit changes: commit and push *inside the submodule* (branch `kbox`) first, then a separate
   pointer-bump commit here. Never remove `exclude = ["third_party"]` from the root `Cargo.toml`.
 
+## Pull request guidelines
+
+- Title format matches commit guidelines: `type(scope): Summary`.
+- Keep descriptions small, focused, and clear to understand.
+- Standard structure:
+  - `### Summary` — concise bullet points outlining what changed.
+  - `### Benefits & Motivation` — brief explanation of intent and rationale when helpful.
+  - `### Verification` — explicit list of checks and tests executed (e.g. `cargo fmt -- --check`, `cargo clippy`, `cargo test`, `cargo audit`, `./gradlew check`).
+
 ## Code rules
 
 - **All Rust code you write must follow [rust-guidelines.md](rust-guidelines.md)** (Pragmatic Rust
