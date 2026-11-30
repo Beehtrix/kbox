@@ -205,7 +205,7 @@ impl Panel for OutputsPanel {
         let focused = self.focus_handle(cx).contains_focused(window, cx);
         div()
             .text_color(theme::panel_title_color(focused, cx))
-            .child("OUTPUTS")
+            .child("Outputs")
     }
 
     fn inner_padding(&self, _cx: &App) -> bool {

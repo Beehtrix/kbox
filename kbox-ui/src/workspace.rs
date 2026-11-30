@@ -56,7 +56,7 @@ impl Workspace {
             log::error!("failed to load the last snippet on start: {error:#}");
             None
         });
-        let source = cx.new(|cx| SourceEditor::new("main.kt", initial_snippet, window, cx));
+        let source = cx.new(|cx| SourceEditor::new(initial_snippet, window, cx));
         let source_panel = panel_handle(source.clone());
 
         let args_editors = js_pipeline()

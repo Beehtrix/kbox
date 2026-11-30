@@ -29,7 +29,6 @@ pub struct SourceEditor {
 
 impl SourceEditor {
     pub fn new(
-        file_name: impl Into<SharedString>,
         initial_code: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -70,7 +69,7 @@ impl SourceEditor {
         Self {
             editor,
             diagnostics,
-            title: format!("SOURCE · {}", file_name.into()).into(),
+            title: "Source".into(),
             _subscriptions,
         }
     }
@@ -150,7 +149,7 @@ mod tests {
         cx.update(crate::init);
         let (window, source) = cx.update(|cx| {
             gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-                cx.new(|cx| SourceEditor::new("main.kt", None, window, cx))
+                cx.new(|cx| SourceEditor::new( None, window, cx))
             })
             .expect("open test window")
         });
