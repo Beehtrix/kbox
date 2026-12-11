@@ -11,7 +11,29 @@ git clone --recurse-submodules https://github.com/seclerp/kbox.git
 cd kbox
 ```
 
-You will need the stable Rust toolchain and JDK 21. Node.js is needed to run compiled JavaScript. On Linux, GPUI also requires system development libraries; see the [CI workflow](.github/workflows/ci.yml) for the packages used there.
+## Dependencies
+
+`kbox` consists of 2 main parts: `kbox-desktop` app written in Rust & GPUI, and `kbox-session-runner`, a tool to execute the Kotlin compiler from the `.jar` files, written in Kotlin.
+
+To properly build & run kbox you need to configure Rust and JVM dev environments.
+
+## Rust
+
+Install Rust via [rustup](https://rustup.rs/) or in any other preferrable way.
+
+## JVM
+
+JVM 21 or above is required. [OpenJDK](https://openjdk.org/install/) or any other vendor download and install link can be used.
+
+Make sure JVM is in your PATH after installation.
+
+## NodeJS
+
+Node.js is needed only to run compiled JavaScript.
+
+## GPUI dependencies (only for Linux)
+
+On Linux, GPUI also requires system development libraries; see the [CI workflow](.github/workflows/ci.yml) for the packages used there.
 
 ## Where to start
 
