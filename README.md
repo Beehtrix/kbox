@@ -23,9 +23,35 @@
 > [!NOTE]
 > Kotlin/JS is currently the only supported target.
 
-## Example usage
+## Installation
 
-Paste this snippet into the editor. A single file needs no directives:
+Download from [GitHub Releases](https://github.com/seclerp/kbox/releases) — archives are built for Linux x86_64, macOS (Apple Silicon and Intel), and Windows x86_64.
+
+- **macOS**: unzip and drag `kbox.app` to `/Applications`. The app is not notarized, so the first launch needs a right-click → **Open** (or run `xattr -dr com.apple.quarantine /Applications/kbox.app` once).
+- **Windows**: extract and run `kbox.exe`.
+- **Linux**: extract and run `./kbox`.
+
+## Usage
+
+### Running `kbox`
+
+Simply execute `kbox`:
+
+```
+kbox
+```
+
+Or, if you have a local Kotlin repo with `dist/` built via `./gradlew dist`:
+
+```
+kbox --kotlinc-sources /path/to/kotlin
+```
+
+This adds a `local` compiler to the compiler list.
+
+### Writing snippets
+
+Snippets use the directive format from the Kotlin compiler test data, so one editor buffer can hold multiple files and modules. A single file needs no directives:
 
 ```kotlin
 fun main() {
@@ -33,7 +59,7 @@ fun main() {
 }
 ```
 
-Use `// FILE:` to split the snippet into two files in the same module:
+Use `// FILE:` to split the snippet into two files in the same module. Files in one module see each other:
 
 ```kotlin
 // FILE: Greeting.kt
@@ -59,15 +85,13 @@ fun main() {
 }
 ```
 
-In the toolbar, select a released compiler or a [local build from your Kotlin checkout](#environment), then set any compiler arguments you need. **Compile** builds the snippet without running it. **Compile and Run** runs the program; all three examples print `Hello` in the console.
+### Compiling and executing
 
-## Installation
+In the toolbar, select a released compiler or a [local build from your Kotlin checkout](#environment), then:
 
-Download from [GitHub Releases](https://github.com/seclerp/kbox/releases) — archives are built for Linux x86_64, macOS (Apple Silicon and Intel), and Windows x86_64.
-
-- **macOS**: unzip and drag `kbox.app` to `/Applications`. The app is not notarized, so the first launch needs a right-click → **Open** (or run `xattr -dr com.apple.quarantine /Applications/kbox.app` once).
-- **Windows**: extract and run `kbox.exe`.
-- **Linux**: extract and run `./kbox`.
+- **Compile**: builds the snippet without running it.
+- **Compile and Run**: builds and runs the program; the console shows stdout, stderr, and the exit status. All three examples above print `Hello`.
+- **Settings gear**: opens the compiler arguments popover: one editor per pipeline stage (`Kotlin → JS klib`, `Klib → JS`). Flag suggestions come from the selected compiler.
 
 ## Environment
 
