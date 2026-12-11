@@ -58,7 +58,6 @@ impl TargetSelector {
         Button::new("target-selector-trigger")
             .ghost()
             .rounded(px(6.))
-            .h(px(28.))
             .accessibility_label(label.clone())
             .child(self.trigger_text(label, cx))
             .dropdown_caret(true)

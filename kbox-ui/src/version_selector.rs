@@ -20,8 +20,8 @@ use crate::model::compiler_catalog::{
 };
 use crate::model::session::SessionState;
 
-/// Side of the square row buttons (download, cancel, delete); their icons take three quarters of it.
-const ROW_BUTTON_SIZE: Pixels = px(24.);
+/// Minimum height of a version row.
+const ROW_MIN_HEIGHT: Pixels = px(24.);
 
 /// One width for every download bar; it still fits beside the longest pre-release label.
 const PROGRESS_BAR_WIDTH: Pixels = px(64.);
@@ -80,7 +80,6 @@ impl CompilerSelector {
         Button::new("compiler-selector-trigger")
             .ghost()
             .rounded(px(6.))
-            .h(px(28.))
             .accessibility_label(label.clone())
             .child(self.trigger_text(label, cx))
             .dropdown_caret(true)
@@ -165,7 +164,7 @@ impl CompilerSelector {
         let row = h_flex()
             .id(SharedString::from(format!("compiler-row-{}", entry.id)))
             .w_full()
-            .min_h(ROW_BUTTON_SIZE)
+            .min_h(ROW_MIN_HEIGHT)
             .gap_2()
             .px_2()
             .py_1()
@@ -320,7 +319,7 @@ fn row_icon_button(
 ) -> Button {
     Button::new(id.into())
         .ghost()
-        .with_size(ROW_BUTTON_SIZE)
+        .medium()
         .icon(icon)
         .tooltip(tooltip)
 }

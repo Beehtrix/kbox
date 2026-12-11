@@ -364,11 +364,7 @@ impl Workspace {
     }
 
     fn toolbar_button(&self, id: impl Into<ElementId>, tooltip: impl Into<SharedString>) -> Button {
-        Button::new(id)
-            .rounded(px(6.))
-            .size(px(28.))
-            .h(px(28.))
-            .tooltip(tooltip)
+        Button::new(id).rounded(px(6.)).tooltip(tooltip)
     }
 
     fn session_toolbar_button(
@@ -376,7 +372,7 @@ impl Workspace {
         id: impl Into<ElementId>,
         tooltip: impl Into<SharedString>,
     ) -> Button {
-        self.toolbar_button(id, tooltip).large()
+        self.toolbar_button(id, tooltip).medium()
     }
 }
 

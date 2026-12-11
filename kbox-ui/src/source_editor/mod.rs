@@ -92,7 +92,7 @@ impl SourceEditorPanel {
         let button = Button::new("reset-source")
             // Not a default icon: `crate::Assets` must keep bundling it.
             .icon(Icon::new(gpui_kit::assets::IconName::RotateCcw))
-            .large()
+            .medium()
             .ghost()
             .tab_stop(false)
             .on_click(cx.listener(|this, _, window, cx| this.on_reset_click(window, cx)));
