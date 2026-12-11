@@ -42,6 +42,16 @@ Kotlin session runner — from `kbox-session-runner/`:
 ./gradlew check installDist
 ```
 
+App icons — from the repo root (`icons/build-icons.sh` regenerates `icons/app/`; needs
+`rsvg-convert` via `brew install librsvg`):
+
+```
+./icons/build-icons.sh
+```
+
+Only `icons/app/{macos/kbox.icns,windows/kbox.ico}` are committed; `icons/app/linux/` is
+regenerated on demand.
+
 ## Enforced workflow rules
 
 These are hard requirements, not suggestions. CI enforces all of them — don't push red.
