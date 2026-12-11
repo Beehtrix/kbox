@@ -93,6 +93,16 @@ In the toolbar, select a released compiler or a [local build from your Kotlin ch
 - **Compile and Run**: builds and runs the program; the console shows stdout, stderr, and the exit status. All three examples above print `Hello`.
 - **Settings gear**: opens the compiler arguments popover: one editor per pipeline stage (`Kotlin → JS klib`, `Klib → JS`). Flag suggestions come from the selected compiler.
 
+### Output
+
+The **Outputs** panel shows a tree of the files the compiler wrote to the run's output directory:
+
+- `sources/`: the snippet's source files, split per `// FILE:` and `// MODULE:`. They are the sources that were fed to the compiler.
+- `build/klib/`: one `<module>.klib` per module, produced by the KLIB (first) stage.
+- `build/js/`: generated JavaScript, produced by the codegen (second) stage. The entry file for JS target is `main.mjs` (or `main.js`)
+
+The Log panel lists logs and diagnostics, also includes the output directory path. The Run panel includes the program output, when applicable.
+
 ## Environment
 
 kbox uses Java 21 to start its bundled Kotlin compiler runner. Node.js is needed only when running generated JavaScript; by default kbox looks for `node` on `PATH`.
