@@ -63,6 +63,22 @@ pub fn current_exe_dir() -> Option<PathBuf> {
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
 }
 
+/// Returns the session-runner `bin` directories for packaged layouts, in lookup order:
+///
+/// 1. `<exe_dir>/session-runner/bin` — release archives run in place, and the
+///    `~/.local/share/kbox` install (the `~/.local/bin` symlink resolves before this runs)
+/// 2. `<exe_dir>/../Resources/session-runner/bin` — macOS `.app` bundle
+pub fn packaged_session_runner_dirs(exe_dir: &Path) -> [PathBuf; 2] {
+    [
+        exe_dir.join("session-runner").join("bin"),
+        exe_dir
+            .join("..")
+            .join("Resources")
+            .join("session-runner")
+            .join("bin"),
+    ]
+}
+
 pub fn last_snippet_file_path() -> PathBuf {
     if let Ok(path) = std::env::var(KBOX_SNIPPET_FILE)
         && !path.trim().is_empty()
@@ -116,4 +132,19 @@ pub fn selected_compiler_target_file_path() -> PathBuf {
     }
 
     kbox_data_dir().join("selected-target")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packaged_session_runner_dirs_covers_archive_and_bundle_layouts() {
+        let dirs = packaged_session_runner_dirs(Path::new("/opt/kbox/bin"));
+        assert_eq!(dirs[0], Path::new("/opt/kbox/bin/session-runner/bin"));
+        assert_eq!(
+            dirs[1],
+            Path::new("/opt/kbox/bin/../Resources/session-runner/bin")
+        );
+    }
 }

@@ -1,7 +1,10 @@
 //! Helpers for locating the runner executable and reading its log.
 
 use kbox_core::env::KBOX_SESSION_RUNNER_BIN;
-use kbox_core::paths::{current_exe_dir, session_runner_binary_name, session_runner_install_dir};
+use kbox_core::paths::{
+    current_exe_dir, packaged_session_runner_dirs, session_runner_binary_name,
+    session_runner_install_dir,
+};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -32,8 +35,16 @@ pub(crate) fn resolve_binary() -> io::Result<PathBuf> {
         return Ok(manifest_relative);
     }
 
-    // 4. Co-located with current executable (for production packaging)
+    // 4. Packaged layouts, relative to the running executable
     if let Some(exe_dir) = current_exe_dir() {
+        for dir in packaged_session_runner_dirs(&exe_dir) {
+            let packaged = dir.join(bin_name);
+            if packaged.exists() {
+                return Ok(packaged);
+            }
+        }
+
+        // 5. Co-located with current executable
         let local_bin = exe_dir.join(bin_name);
         if local_bin.exists() {
             return Ok(local_bin);
@@ -43,7 +54,8 @@ pub(crate) fn resolve_binary() -> io::Result<PathBuf> {
     Err(io::Error::new(
         io::ErrorKind::NotFound,
         format!(
-            "kbox-session-runner binary not found. Set {} or run 'cargo build' / './gradlew installDist' in kbox-session-runner.",
+            "kbox-session-runner binary not found. Set {}, run 'cargo build' / './gradlew installDist' \
+             in kbox-session-runner, or keep session-runner/ next to the kbox binary (packaged layout).",
             KBOX_SESSION_RUNNER_BIN
         ),
     ))
