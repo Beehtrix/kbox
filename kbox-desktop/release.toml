@@ -1,0 +1,7 @@
+tag = true
+tag-name = "v{{version}}"
+[[pre-release-replacements]]
+file = "../CHANGELOG.md"
+search = '(?m)^## \[Unreleased\]$'
+replace = "## [Unreleased]\n\n## [{{version}}] - {{date}}"
+exactly = 1
