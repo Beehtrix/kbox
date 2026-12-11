@@ -37,8 +37,8 @@ Runs on a `v*.*.*` tag push, or manually via `workflow_dispatch` (builds every t
 | OS | Target | Artifact |
 |---|---|---|
 | Ubuntu | `x86_64-unknown-linux-gnu` | `tar.gz`: binary and session-runner dist |
-| macOS 14 | `aarch64-apple-darwin` | `zip`: `kbox.app` from `scripts/bundle-macos.sh` |
-| macOS 15 | `x86_64-apple-darwin` | `zip`: `kbox.app` |
+| macOS 15 | `aarch64-apple-darwin` | `zip`: `kbox.app` from `scripts/bundle-macos.sh` |
+| macOS 15 (Intel) | `x86_64-apple-darwin` | `zip`: `kbox.app` |
 | Windows | `x86_64-pc-windows-msvc` | `zip`: binary and session-runner dist |
 
 Each target runs `./gradlew installDist`, builds `kbox` with `cargo build --release --locked -p kbox-desktop`, packages the result, and uploads it to the GitHub release with the extracted notes.
