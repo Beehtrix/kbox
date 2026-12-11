@@ -49,7 +49,8 @@ jobs:
             libxcb1-dev \
             libxcb-render0-dev \
             libxcb-shape0-dev \
-            libxcb-xfixes0-dev
+            libxcb-xfixes0-dev \
+            librsvg2-bin
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -73,13 +74,31 @@ jobs:
       - name: Build Rust Binary (Release)
         run: cargo build --release --locked --target ${{ matrix.target }} -p kbox-desktop
 
-      - name: Package Artifacts (Unix)
-        if: runner.os != 'Windows'
+      - name: Package Artifacts (macOS)
+        if: runner.os == 'macOS'
         run: |
           PKG_NAME="kbox-${{ github.ref_name }}-${{ matrix.target }}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          fi
+          ./scripts/bundle-macos.sh --binary "target/${{ matrix.target }}/release/kbox" --version "$VERSION"
+          mkdir -p "dist"
+          ditto -c -k --sequesterRsrc "target/bundle/kbox.app" "dist/${PKG_NAME}.zip"
+          echo "ARCHIVE_PATH=dist/${PKG_NAME}.zip" >> "$GITHUB_ENV"
+
+      - name: Package Artifacts (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          PKG_NAME="kbox-${{ github.ref_name }}-${{ matrix.target }}"
+          ./icons/build-icons.sh
           mkdir -p "dist/${PKG_NAME}/session-runner"
           cp "target/${{ matrix.target }}/release/kbox" "dist/${PKG_NAME}/"
           cp -R "kbox-session-runner/build/install/kbox-session-runner/." "dist/${PKG_NAME}/session-runner/"
+          cp -R "icons/app/linux/hicolor" "dist/${PKG_NAME}/hicolor"
+          cp "icons/app/linux/kbox.desktop" "dist/${PKG_NAME}/kbox.desktop"
+          cp "scripts/install-linux.sh" "dist/${PKG_NAME}/install.sh"
           cp README.md LICENSE "dist/${PKG_NAME}/"
           tar -czvf "dist/${PKG_NAME}.tar.gz" -C dist "${PKG_NAME}"
           echo "ARCHIVE_PATH=dist/${PKG_NAME}.tar.gz" >> "$GITHUB_ENV"
