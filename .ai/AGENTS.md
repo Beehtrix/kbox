@@ -49,8 +49,6 @@ App icons — from the repo root (`icons/build-icons.sh` regenerates `icons/app/
 ./icons/build-icons.sh
 ```
 
-Only `icons/app/{macos/kbox.icns,windows/kbox.ico}` are committed; `icons/app/linux/` is
-regenerated on demand.
 
 ## Enforced workflow rules
 
