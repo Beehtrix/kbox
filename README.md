@@ -63,7 +63,11 @@ In the toolbar, select a released compiler or a [local build from your Kotlin ch
 
 ## Installation
 
-Download the archive from [GitHub Releases](https://github.com/seclerp/kbox/releases), extract it, and launch `kbox` (`kbox.exe` on Windows). Archives are built for Linux x86_64, macOS (Apple Silicon and Intel), and Windows x86_64.
+Download from [GitHub Releases](https://github.com/seclerp/kbox/releases) — archives are built for Linux x86_64, macOS (Apple Silicon and Intel), and Windows x86_64.
+
+- **macOS**: unzip and drag `kbox.app` to `/Applications`. The app is not notarized, so the first launch needs a right-click → **Open** (or run `xattr -dr com.apple.quarantine /Applications/kbox.app` once).
+- **Windows**: extract and run `kbox.exe`.
+- **Linux**: extract and run `./install.sh` — installs the binary, icons and desktop entry to `~/.local` without sudo. Make sure `~/.local/bin` is on `PATH`, or run `./kbox` directly from the extracted folder.
 
 ## Environment
 
