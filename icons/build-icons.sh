@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate platform icons from the tile SVG into icons/app/.
-# Committed: macos/kbox.icns, windows/kbox.ico. Regenerated on demand: linux/.
+# Regenerate the macOS and Windows app icons from the tile SVG into icons/app/.
+# Both outputs are committed: macos/kbox.icns, windows/kbox.ico.
 # Requires rsvg-convert (brew install librsvg), python3, iconutil (macOS only).
 set -euo pipefail
 
@@ -14,14 +14,13 @@ command -v rsvg-convert >/dev/null || { echo "error: rsvg-convert not found (bre
 [ -f "$SRC" ] || { echo "error: SVG not found: $SRC" >&2; exit 1; }
 
 MAC=(16 32 64 128 256 512 1024)
-LINUX=(16 22 24 32 36 48 64 72 96 128 192 256 512)
 WIN=(16 24 32 48 64 128 256)
 
 rm -rf "$OUT"
-mkdir -p "$OUT/macos" "$OUT/windows" "$OUT/linux"
+mkdir -p "$OUT/macos" "$OUT/windows"
 
 # Rasterize every distinct size straight from the vector.
-for s in $(printf '%s\n' "${MAC[@]}" "${LINUX[@]}" "${WIN[@]}" | sort -n -u); do
+for s in $(printf '%s\n' "${MAC[@]}" "${WIN[@]}" | sort -n -u); do
   rsvg-convert -w "$s" -h "$s" -o "$SCRATCH/kbox-$s.png" "$SRC"
 done
 
@@ -47,23 +46,4 @@ for s, blob in blobs:  # width/height byte 0 encodes 256
 open(out, "wb").write(header + entries + data)
 PY
 
-# Linux: hicolor theme, flat png, desktop entry.
-for s in "${LINUX[@]}"; do
-  mkdir -p "$OUT/linux/hicolor/${s}x${s}/apps"
-  cp "$SCRATCH/kbox-$s.png" "$OUT/linux/hicolor/${s}x${s}/apps/kbox.png"
-done
-mkdir -p "$OUT/linux/hicolor/scalable/apps"
-cp "$SRC" "$OUT/linux/hicolor/scalable/apps/kbox.svg"
-cp "$SCRATCH/kbox-512.png" "$OUT/linux/kbox.png"
-cat > "$OUT/linux/kbox.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=kbox
-Comment=Kotlin/JS compiler playground
-Exec=kbox
-Icon=kbox
-Terminal=false
-Categories=Development;
-EOF
-
-echo "Done: $OUT/{macos/kbox.icns, windows/kbox.ico, linux/…}"
+echo "Done: $OUT/{macos/kbox.icns, windows/kbox.ico}"

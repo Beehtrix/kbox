@@ -49,8 +49,7 @@ jobs:
             libxcb1-dev \
             libxcb-render0-dev \
             libxcb-shape0-dev \
-            libxcb-xfixes0-dev \
-            librsvg2-bin
+            libxcb-xfixes0-dev
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -92,13 +91,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           PKG_NAME="kbox-${{ github.ref_name }}-${{ matrix.target }}"
-          ./icons/build-icons.sh
           mkdir -p "dist/${PKG_NAME}/session-runner"
           cp "target/${{ matrix.target }}/release/kbox" "dist/${PKG_NAME}/"
           cp -R "kbox-session-runner/build/install/kbox-session-runner/." "dist/${PKG_NAME}/session-runner/"
-          cp -R "icons/app/linux/hicolor" "dist/${PKG_NAME}/hicolor"
-          cp "icons/app/linux/kbox.desktop" "dist/${PKG_NAME}/kbox.desktop"
-          cp "scripts/install-linux.sh" "dist/${PKG_NAME}/install.sh"
           cp README.md LICENSE "dist/${PKG_NAME}/"
           tar -czvf "dist/${PKG_NAME}.tar.gz" -C dist "${PKG_NAME}"
           echo "ARCHIVE_PATH=dist/${PKG_NAME}.tar.gz" >> "$GITHUB_ENV"

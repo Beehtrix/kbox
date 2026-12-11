@@ -67,7 +67,7 @@ Download from [GitHub Releases](https://github.com/seclerp/kbox/releases) — ar
 
 - **macOS**: unzip and drag `kbox.app` to `/Applications`. The app is not notarized, so the first launch needs a right-click → **Open** (or run `xattr -dr com.apple.quarantine /Applications/kbox.app` once).
 - **Windows**: extract and run `kbox.exe`.
-- **Linux**: extract and run `./install.sh` — installs the binary, icons and desktop entry to `~/.local` without sudo. Make sure `~/.local/bin` is on `PATH`, or run `./kbox` directly from the extracted folder.
+- **Linux**: extract and run `./kbox`.
 
 ## Environment
 

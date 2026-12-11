@@ -39,5 +39,3 @@
 
 # AI
 .junie/plans
-# Generated Linux icon output (icons/build-icons.sh); ico and icns are committed
-/icons/app/linux/
