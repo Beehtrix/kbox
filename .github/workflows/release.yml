@@ -23,7 +23,7 @@ jobs:
           - os: macos-14
             target: aarch64-apple-darwin
             archive_ext: tar.gz
-          - os: macos-13
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             archive_ext: tar.gz
           - os: windows-latest
@@ -71,7 +71,7 @@ jobs:
           ./gradlew installDist --no-daemon
 
       - name: Build Rust Binary (Release)
-        run: cargo build --release --target ${{ matrix.target }} -p kbox
+        run: cargo build --release --locked --target ${{ matrix.target }} -p kbox-desktop
 
       - name: Package Artifacts (Unix)
         if: runner.os != 'Windows'
@@ -79,10 +79,10 @@ jobs:
           PKG_NAME="kbox-${{ github.ref_name }}-${{ matrix.target }}"
           mkdir -p "dist/${PKG_NAME}/session-runner"
           cp "target/${{ matrix.target }}/release/kbox" "dist/${PKG_NAME}/"
-          cp -r kbox-session-runner/build/install/kbox-session-runner/* "dist/${PKG_NAME}/session-runner/"
+          cp -R "kbox-session-runner/build/install/kbox-session-runner/." "dist/${PKG_NAME}/session-runner/"
           cp README.md LICENSE "dist/${PKG_NAME}/"
           tar -czvf "dist/${PKG_NAME}.tar.gz" -C dist "${PKG_NAME}"
-          echo "ARCHIVE_PATH=dist/${PKG_NAME}.tar.gz" >> $GITHUB_ENV
+          echo "ARCHIVE_PATH=dist/${PKG_NAME}.tar.gz" >> "$GITHUB_ENV"
 
       - name: Package Artifacts (Windows)
         if: runner.os == 'Windows'
