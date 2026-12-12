@@ -78,10 +78,8 @@ jobs:
       - name: Build Rust Binary (Release)
         run: cargo build --release --locked --target ${{ matrix.target }} -p kbox-desktop
         env:
-          # MSVC release codegen of the gpui crates exceeds the 16 GB Windows
-          # runner with more parallel units; the swap thrash that follows turns
-          # a minutes-long build into hours. Two jobs fit in memory.
-          CARGO_BUILD_JOBS: ${{ matrix.target == 'x86_64-pc-windows-msvc' && '2' || 'default' }}
+          # The step above already ran installDist, so skip the build script's Gradle run.
+          KBOX_SKIP_SESSION_RUNNER_BUILD: "1"
 
       - name: Package Artifacts (macOS)
         if: runner.os == 'macOS'
