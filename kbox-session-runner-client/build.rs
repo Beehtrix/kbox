@@ -36,9 +36,14 @@ fn build_session_runner_dist() -> Result<(), Box<dyn std::error::Error>> {
             Command::new(&gradlew)
         };
 
+        // On Windows, cargo waits until every process holding its output pipe exits.
+        // A long-lived Gradle or Kotlin daemon would keep that pipe open for hours,
+        // so run everything in this build and do not leave daemons behind.
         let status = cmd
             .arg("installDist")
             .arg("--quiet")
+            .arg("--no-daemon")
+            .arg("-Pkotlin.compiler.execution.strategy=in-process")
             .current_dir(&runner_dir)
             .status()?;
 
