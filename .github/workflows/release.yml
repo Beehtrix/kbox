@@ -94,7 +94,7 @@ jobs:
           fi
           ./scripts/bundle-macos.sh --binary "target/${{ matrix.target }}/release/kbox" --version "$VERSION"
           mkdir -p "dist"
-          ditto -c -k --sequesterRsrc "target/bundle/kbox.app" "dist/${PKG_NAME}.zip"
+          ditto -c -k --sequesterRsrc --keepParent "target/bundle/kbox.app" "dist/${PKG_NAME}.zip"
           echo "ARCHIVE_PATH=dist/${PKG_NAME}.zip" >> "$GITHUB_ENV"
 
       - name: Package Artifacts (Linux)
