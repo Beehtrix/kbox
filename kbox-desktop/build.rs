@@ -10,7 +10,6 @@ fn main() {
         // as a resolved, backslash-only absolute path.
         let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
-            .join("..")
             .join("icons")
             .join("app")
             .join("windows")
