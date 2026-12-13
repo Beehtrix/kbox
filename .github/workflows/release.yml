@@ -155,3 +155,35 @@ jobs:
         with:
           files: ${{ env.ARCHIVE_PATH }}
           body_path: release-notes.md
+
+  bump-homebrew-tap:
+    name: Bump Homebrew tap
+    runs-on: macos-15
+    needs: build-release
+    if: startsWith(github.ref, 'refs/tags/')
+    timeout-minutes: 15
+    steps:
+      - name: Checkout homebrew tap
+        uses: actions/checkout@v7
+        with:
+          repository: seclerp/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      - name: Update formula
+        env:
+          # Needs read access to private kbox releases; see scripts/bump.sh
+          # in the tap. The same token also authorizes the push below.
+          GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: scripts/bump.sh "${GITHUB_REF_NAME}"
+
+      - name: Push formula update
+        run: |
+          git config user.name "kbox-release-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/kbox.rb
+          if git diff --cached --quiet; then
+            echo "Formula already at ${GITHUB_REF_NAME}; nothing to push."
+            exit 0
+          fi
+          git commit -m "Bump kbox to ${GITHUB_REF_NAME}"
+          git push
