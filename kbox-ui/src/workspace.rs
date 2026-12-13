@@ -372,7 +372,11 @@ impl Workspace {
         id: impl Into<ElementId>,
         tooltip: impl Into<SharedString>,
     ) -> Button {
-        self.toolbar_button(id, tooltip).medium()
+        // On Windows the title bar is a native caption drag area. A press on a bare
+        // button there starts the OS move loop, which swallows the release, so the
+        // click never fires. Occluding hides the drag area under the button so the
+        // press stays an in-window click.
+        self.toolbar_button(id, tooltip).medium().occlude()
     }
 }
 
