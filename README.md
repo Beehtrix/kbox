@@ -112,6 +112,21 @@ kbox uses Java 21 to start its bundled Kotlin compiler runner. Node.js is needed
 - `KBOX_SESSION_RUNNER_BIN`: Path to a custom compiler runner executable. `KBOX_SESSION_RUNNER_PATH` is an alias.
 - `KOTLINC_SOURCES`: Path to a Kotlin checkout with a built compiler distribution in `dist/`. kbox adds the local build to the version selector and selects it at startup. `--kotlinc-sources /path/to/kotlin` overrides the environment variable.
 
+## Logs and diagnostics
+
+kbox writes two log files to its user data directory (`~/.cache/kbox` on Linux and macOS, `%USERPROFILE%\.cache\kbox` on Windows):
+
+- `kbox.log` — kbox itself: startup, recoverable failures (missing compilers, failed saves), and panic messages.
+- `session-runner.log` — output of the Kotlin compiler runner process.
+
+When reporting a bug, please attach both log files and add:
+
+- the kbox version, printed by `kbox --version`,
+- what you did, what you expected, and what happened instead,
+- the snippet and the compiler version, if the problem is a compile or run failure.
+
+Related environment variables: `KBOX_LOG` and `KBOX_SESSION_RUNNER_LOG` move the log files elsewhere, and `RUST_LOG` raises kbox's own verbosity (`info` by default; accepts `error`, `warn`, `info`, `debug`, `trace`).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions, development checks, and the repository layout. Report bugs or request features through [GitHub Issues](https://github.com/seclerp/kbox/issues).
