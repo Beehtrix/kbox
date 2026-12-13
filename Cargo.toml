@@ -50,3 +50,4 @@ cafebabe = "0.9.0"
 petgraph = "0.8.3"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 sha2 = "0.10.9"
+simplelog = { version = "0.12", default-features = false, features = ["termcolor"] }

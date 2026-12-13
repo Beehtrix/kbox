@@ -1,3 +1,4 @@
+mod logging;
 mod ui;
 
 use std::path::PathBuf;
@@ -26,6 +27,9 @@ struct Cli {
 }
 
 fn main() -> ExitCode {
+    logging::init();
+    log::info!("kbox {} starting", env!("CARGO_PKG_VERSION"));
+
     let cli = Cli::parse();
 
     if cli.headless {
