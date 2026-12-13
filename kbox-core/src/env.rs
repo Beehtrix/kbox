@@ -7,6 +7,9 @@ pub const KBOX_SESSION_RUNNER_BIN: &str = "KBOX_SESSION_RUNNER_BIN";
 /// Path to the log file for kbox-session-runner output.
 pub const KBOX_SESSION_RUNNER_LOG: &str = "KBOX_SESSION_RUNNER_LOG";
 
+/// Path to the log file for kbox's own diagnostic output.
+pub const KBOX_LOG: &str = "KBOX_LOG";
+
 /// Compile-time path to the built kbox-session-runner executable.
 pub const KBOX_COMPILED_SESSION_RUNNER_BIN: &str = "KBOX_COMPILED_SESSION_RUNNER_BIN";
 

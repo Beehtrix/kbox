@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::env::{
-    KBOX_COMPILERS_DIR, KBOX_SELECTED_COMPILER_TARGET_FILE, KBOX_SELECTED_COMPILER_VERSION_FILE,
-    KBOX_SESSION_RUNNER_LOG, KBOX_SNIPPET_FILE,
+    KBOX_COMPILERS_DIR, KBOX_LOG, KBOX_SELECTED_COMPILER_TARGET_FILE,
+    KBOX_SELECTED_COMPILER_VERSION_FILE, KBOX_SESSION_RUNNER_LOG, KBOX_SNIPPET_FILE,
 };
 
 /// Returns the base directory for kbox data (cache, logs, etc.).
@@ -31,6 +31,21 @@ pub fn session_runner_log_path() -> PathBuf {
     }
 
     kbox_data_dir().join("session-runner.log")
+}
+
+/// Returns the path to kbox's own log file.
+///
+/// Hierarchy:
+/// 1. `KBOX_LOG` environment variable (if set and non-empty)
+/// 2. `<kbox_data_dir>/kbox.log`
+pub fn kbox_log_path() -> PathBuf {
+    if let Ok(path) = std::env::var(KBOX_LOG)
+        && !path.trim().is_empty()
+    {
+        return PathBuf::from(path);
+    }
+
+    kbox_data_dir().join("kbox.log")
 }
 
 /// Returns the platform-specific session runner binary name.
