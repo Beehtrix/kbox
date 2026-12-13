@@ -14,6 +14,11 @@ const NODE: &str = "node";
 const CHUNK_SIZE: usize = 4096;
 const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
+/// The Win32 `CREATE_NO_WINDOW` process-creation flag: the child runs with a hidden
+/// console instead of flashing a terminal window next to the GUI.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Runs entries with Node.js: the `node` on PATH, or the executable named by `KBOX_NODE`.
 pub struct NodeRunner {
     binary: PathBuf,
@@ -47,18 +52,26 @@ impl JsRunner for NodeRunner {
         output: Sender<RunOutput>,
     ) -> Result<Box<dyn RunControl>, RunError> {
         let dir = entry.parent().unwrap_or_else(|| Path::new("."));
-        let mut child = Command::new(&self.binary)
+        let mut command = Command::new(&self.binary);
+        command
             .arg("--enable-source-maps")
             .arg(file_name(entry))
             .current_dir(dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|err| match err.kind() {
-                ErrorKind::NotFound => RunError::NodeNotFound,
-                _ => RunError::Spawn(err),
-            })?;
+            .stderr(Stdio::piped());
+        // Node is a console-subsystem binary; without this a GUI-subsystem kbox
+        // would flash a terminal window on every run.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.spawn().map_err(|err| match err.kind() {
+            ErrorKind::NotFound => RunError::NodeNotFound,
+            _ => RunError::Spawn(err),
+        })?;
 
         let stdin = child.stdin.take();
         let readers: Vec<JoinHandle<()>> = [

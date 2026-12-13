@@ -19,6 +19,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// Longest quote of an offending reply line in a [`RunnerError::Protocol`] reason.
 const MAX_QUOTED_CHARS: usize = 200;
 
+/// The Win32 `CREATE_NO_WINDOW` process-creation flag: the child runs with a hidden
+/// console instead of flashing a terminal window next to the GUI.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Why a runner call failed.
 #[derive(Debug)]
 pub enum RunnerError {
@@ -265,14 +270,23 @@ impl CompilerSession {
             .open(log_path)
             .map_err(RunnerError::Spawn)?;
 
-        let mut child = Command::new(binary)
+        let mut command = Command::new(binary);
+        command
             .arg("--compiler-classpath")
             .arg(classpath)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::from(log_file))
-            .spawn()
-            .map_err(RunnerError::Spawn)?;
+            .stderr(Stdio::from(log_file));
+        // A GUI-subsystem kbox gives every console-subsystem child its own console
+        // window; the runner is a `.bat` (cmd.exe, then the JVM), which must not
+        // flash one on every compile.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.spawn().map_err(RunnerError::Spawn)?;
 
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();
