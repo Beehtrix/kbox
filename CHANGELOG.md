@@ -22,3 +22,7 @@ started from. ([#48](https://github.com/seclerp/kbox/issues/48))
 
 ### Added
 - Initial release of kbox
+
+[Unreleased]: https://github.com/seclerp/kbox/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/seclerp/kbox/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/seclerp/kbox/releases/tag/v0.1.0
