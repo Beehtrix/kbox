@@ -151,7 +151,7 @@ impl Panel for FileView {
     }
 
     fn title(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // §5.4: a viewer tab is just the file name — no ◆ glyph, the × close
+        // §5.2: a viewer tab is just the file name — no ◆ glyph, the × close
         // button is drawn by the dock.
         let focused = self.focus_handle(cx).contains_focused(window, cx);
         div()
@@ -180,7 +180,7 @@ impl Render for FileView {
             .into_any_element();
         }
 
-        // §5.3: a panel body that cannot show content is a single centered
+        // §5.2: a panel body that cannot show content is a single centered
         // dim line, like the empty OUTPUTS panel.
         let theme = cx.theme();
         div()

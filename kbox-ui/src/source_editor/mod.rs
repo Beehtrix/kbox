@@ -13,7 +13,7 @@ use gpui_kit::*;
 
 use crate::theme;
 
-/// Fixed-tab marker (§5.4, §7): `◆` in `acc`, 9 px at the default 16 px base size.
+/// Fixed-tab marker (§5.2): `◆` in `acc`, 9 px at the default 16 px base size.
 /// The 6 px gap before the label is `gap_1p5`.
 const FIXED_TAB_GLYPH_SIZE: Rems = Rems(9. / 16.);
 

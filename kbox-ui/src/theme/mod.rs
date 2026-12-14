@@ -10,21 +10,21 @@ use gpui_kit::{App, FontFeatures, Hsla, Pixels, Styled, px, relative};
 /// The default dark theme in GPUI Kit's theme format, embedded in the binary.
 pub const DEFAULT_DARK_JSON: &str = include_str!("../../assets/themes/kbox-dark.json");
 
-/// Height of a code line (§2.5): 19.4 px per 12.5 px of mono size, kept relative
+/// Height of a code line (§3): 19.4 px per 12.5 px of mono size, kept relative
 /// so it follows the font size.
 pub const CODE_LINE_HEIGHT: f32 = 19.4 / 12.5;
 
-/// Mono/code text sits a fixed step above the root font (§3: 12.5 px at a 12 px root),
+/// Mono/code text sits a fixed step above the root font (§3: 13.5 px at the 13 px root),
 /// so the theme's `font.size` is the single scaling knob for UI and code together.
 pub const MONO_FONT_STEP: f32 = 0.5;
 
-/// Status-line text sits a fixed step below the root font (§3: 11.5 px at a 12 px root).
+/// Status-line text sits a fixed step below the root font (§3: 12.5 px at the 13 px root).
 pub const STATUS_FONT_STEP: f32 = 0.5;
 
 /// Installs the embedded fonts and the kbox theme (dark mode, flat, no motion).
 /// Call right after `gpui_kit::init`.
 ///
-/// Kit's focus ring is off because the style guide forbids rings (§1, §8.2); panels show
+/// Kit's focus ring is off because the style guide forbids rings (§6); panels show
 /// focus with [`panel_title_color`] instead, and editors with their caret.
 pub fn init(cx: &mut App) {
     let set: ThemeSet = serde_json::from_str(DEFAULT_DARK_JSON).expect("kbox-dark.json is valid");
@@ -51,7 +51,7 @@ pub fn init(cx: &mut App) {
     });
 }
 
-/// Panel title colour (§4.1, §8.2): `fg` when the panel contains focus, `dim` otherwise.
+/// Panel title colour (§5.2, §6): `fg` when the panel contains focus, `dim` otherwise.
 pub fn panel_title_color(focused: bool, cx: &App) -> Hsla {
     let theme = cx.theme();
     if focused {
@@ -72,7 +72,7 @@ pub fn status_text_size(cx: &App) -> Pixels {
     px(f32::from(cx.theme().font_size) - STATUS_FONT_STEP)
 }
 
-/// Code text (§3, §2.5): the theme's mono font, relative line height, no ligatures.
+/// Code text (§3, §5.4): the theme's mono font, relative line height, no ligatures.
 pub fn code_text<E: Styled>(element: E, cx: &App) -> E {
     let theme = cx.theme();
     element

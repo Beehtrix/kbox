@@ -128,7 +128,7 @@ fn to_item(node: &FileSystemNode, expanded: &mut HashSet<PathBuf>, depth: u8) ->
     }
 }
 
-/// Left padding of a row by depth (§2.5 `indent.tree`): 8 / 20 / 34 / 48 px,
+/// Left padding of a row by depth (§5.3): 8 / 20 / 34 / 48 px,
 /// then +14 px per level.
 fn row_indent(depth: usize) -> Pixels {
     match depth {
@@ -137,7 +137,7 @@ fn row_indent(depth: usize) -> Pixels {
     }
 }
 
-/// One tree row (§5.5): a chevron slot, folders at weight 600, files at 400.
+/// One tree row (§5.3): a chevron slot, folders at weight 600, files at 400.
 fn render_row(
     ix: usize,
     entry: &TreeEntry,
@@ -250,7 +250,7 @@ impl Render for OutputsPanel {
             })
             .into_any_element()
         } else {
-            // §5.3: an empty panel body is a single centered dim line.
+            // §5.2: an empty panel body is a single centered dim line.
             let theme = cx.theme();
             div()
                 .flex()
@@ -267,7 +267,7 @@ impl Render for OutputsPanel {
             .id("outputs")
             .track_focus(&self.focus_handle)
             // Focus follows clicks like in the editor panels, so the title's
-            // focused coloring (§5.3) reflects where the user is working.
+            // focused coloring (§6) reflects where the user is working.
             .on_click({
                 let focus_handle = self.focus_handle.clone();
                 move |_, window, cx| focus_handle.focus(window, cx)

@@ -41,7 +41,7 @@ pub(crate) static SNIPPET_FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::ne
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("shift-escape", ToggleZoom, Some(DOCK_CONTEXT)),
-        // §5.4: ⌘W closes the active closable tab; the fixed panels refuse.
+        // §4: ⌘W closes the active closable tab; the fixed panels refuse.
         KeyBinding::new("cmd-w", ClosePanel, Some(DOCK_CONTEXT)),
     ]);
 }
