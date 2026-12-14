@@ -70,18 +70,37 @@ pub fn session_runner_install_dir() -> PathBuf {
         .join("../kbox-session-runner/build/install/kbox-session-runner/bin")
 }
 
-/// Returns the directory co-located with the current executable.
+/// Returns the directory co-located with the current executable, with symlinks resolved.
 /// Returns `None` if the current executable path cannot be determined.
+///
+/// The executable path is canonicalized, so a launch through a link (a winget `Links`
+/// entry, or a user symlink) still resolves to the directory holding `session-runner/`.
+/// If canonicalization fails, the raw path is used.
 pub fn current_exe_dir() -> Option<PathBuf> {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+    let exe = std::env::current_exe().ok()?;
+    let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
+    exe.parent().map(strip_verbatim_prefix)
+}
+
+/// Removes the `\\?\` verbatim prefix that `canonicalize` adds on Windows.
+///
+/// `\\?\C:\a` becomes `C:\a`, which `cmd.exe` and the Gradle `.bat` launcher accept.
+/// `\\?\UNC\` paths and paths without the prefix are returned unchanged.
+fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    if let Some(rest) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(rest);
+    }
+
+    path.to_path_buf()
 }
 
 /// Returns the session-runner `bin` directories for packaged layouts, in lookup order:
 ///
-/// 1. `<exe_dir>/session-runner/bin` — release archives run in place, and the
-///    `~/.local/share/kbox` install (the `~/.local/bin` symlink resolves before this runs)
+/// 1. `<exe_dir>/session-runner/bin` — release archives run in place, including the
+///    winget portable install (the extracted folder holds `kbox.exe` and `session-runner/`),
+///    and the `~/.local/share/kbox` install (the `~/.local/bin` symlink resolves before this runs)
 /// 2. `<exe_dir>/../Resources/session-runner/bin` — macOS `.app` bundle
 pub fn packaged_session_runner_dirs(exe_dir: &Path) -> [PathBuf; 2] {
     [
@@ -160,6 +179,34 @@ mod tests {
         assert_eq!(
             dirs[1],
             Path::new("/opt/kbox/bin/../Resources/session-runner/bin")
+        );
+    }
+
+    #[test]
+    fn strip_verbatim_prefix_removes_prefix_from_drive_paths() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\C:\a\kbox.exe")),
+            PathBuf::from(r"C:\a\kbox.exe")
+        );
+    }
+
+    #[test]
+    fn strip_verbatim_prefix_keeps_unc_paths() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\UNC\srv\share\x")),
+            PathBuf::from(r"\\?\UNC\srv\share\x")
+        );
+    }
+
+    #[test]
+    fn strip_verbatim_prefix_keeps_plain_paths() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"C:\a\kbox.exe")),
+            PathBuf::from(r"C:\a\kbox.exe")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new("/opt/kbox/bin")),
+            PathBuf::from("/opt/kbox/bin")
         );
     }
 }
