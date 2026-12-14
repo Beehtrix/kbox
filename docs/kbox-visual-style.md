@@ -82,7 +82,7 @@ Syntax colours sit under `highlight.syntax`: `keyword` (and `boolean`), `functio
 - Every control is built on `toolbar_button` (`kbox-ui/src/workspace.rs`): a Kit `Button` with a 6 px radius and a tooltip. Build new title-bar controls the same way.
 - **Compile** (Hammer icon) and **Compile & Run** (Play) use Kit's success variant at medium size. They are `occlude()`d so a click on Windows doesn't start a window drag.
 - While a session runs, the button that started it becomes **Stop** (Square icon, danger variant). Every other control is disabled, and open selector popovers close.
-- **Compiler arguments:** a ghost gear (Settings icon) that opens a 340 px popover with one labelled editor per pipeline stage.
+- **Compiler arguments:** a ghost gear (Settings icon) that opens a 340 px popover with one labelled editor per pipeline stage. Each editor grows with its content from 2 to 10 rows, then scrolls.
 - **Selectors** (compiler, target): ghost buttons with a dropdown caret and an ellipsized label at the root size. Popover rows have a 14 px check slot, then the label, a 24 px minimum height and a `hover` fill. The compiler list has a filter field on top. Pre-release versions get a `pre` tag: 1 px `line` border, 4 px radius, extra-small `dim` text.
 
 ### 5.2 Panels and tabs

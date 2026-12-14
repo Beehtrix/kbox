@@ -1,6 +1,10 @@
 # Changelog
 ## [Unreleased]
 
+### Changed
+- The compiler arguments editors grow with their content from 2 to 10 rows, then scroll, instead of staying
+2 rows tall. ([#51](https://github.com/seclerp/kbox/issues/51))
+
 ## [0.1.2] - 2026-12-14
 
 ### Fixed
