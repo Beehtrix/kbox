@@ -30,6 +30,8 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             archive_ext: zip
+            # Link the MSVC runtime statically so kbox.exe runs without the VC++ Redistributable.
+            rustflags: -C target-feature=+crt-static
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -81,6 +83,7 @@ jobs:
         env:
           # The step above already ran installDist, so skip the build script's Gradle run.
           KBOX_SKIP_SESSION_RUNNER_BUILD: "1"
+          RUSTFLAGS: ${{ matrix.rustflags }}
 
       - name: Package Artifacts (macOS)
         if: runner.os == 'macOS'
