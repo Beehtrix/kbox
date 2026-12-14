@@ -32,7 +32,7 @@ The workflow takes the release notes from `CHANGELOG.md` and fails the build unl
 
 ## The release workflow
 
-Runs on a `v*.*.*` tag push, or manually via `workflow_dispatch` (builds every target, uploads nothing). Four targets:
+Runs on a `v*.*.*` tag push, or manually via `workflow_dispatch` (builds every target and uploads no release assets). Four targets:
 
 | OS | Target | Artifact |
 |---|---|---|
@@ -41,4 +41,31 @@ Runs on a `v*.*.*` tag push, or manually via `workflow_dispatch` (builds every t
 | macOS 15 (Intel) | `x86_64-apple-darwin` | `zip`: `kbox.app` |
 | Windows | `x86_64-pc-windows-msvc` | `zip`: binary and session-runner dist |
 
-Each target runs `./gradlew installDist`, builds `kbox` with `cargo build --release --locked -p kbox-desktop`, packages the result, and uploads it to the GitHub release with the extracted notes.
+Each target runs `./gradlew installDist`, builds `kbox` with `cargo build --release --locked -p kbox-desktop`, packages the result, and uploads it to the GitHub release with the extracted notes. The Windows build links the MSVC runtime statically (`-C target-feature=+crt-static`), so `kbox.exe` runs without the VC++ Redistributable. The Windows leg also renders the winget manifests, runs `winget validate`, and uploads them as the `winget-manifests` workflow artifact.
+
+## Package managers
+
+Two jobs publish the release after the builds succeed:
+
+- `bump-homebrew-tap` runs the tap's `scripts/bump.sh` and pushes the updated `Formula/kbox.rb` to `seclerp/homebrew-tap`. It needs the `HOMEBREW_TAP_TOKEN` secret, which is used only to push. Release downloads are public, so `bump.sh` needs no token to read them.
+- `publish-winget` (tags only) installs the `seclerp.kbox` manifest from the `winget-manifests` artifact, checks that `kbox --version` exits with 0 and that `session-runner\bin\kbox-session-runner.bat` sits beside the installed `kbox.exe`, then runs `wingetcreate submit` to open a PR in `microsoft/winget-pkgs`. It needs the `WINGET_TOKEN` secret.
+
+The job skips submission when an open winget-pkgs PR titled `seclerp.kbox <version>` or an existing `manifests/s/seclerp/kbox/<version>` already exists, so a re-run is safe.
+
+### Secrets
+
+- `HOMEBREW_TAP_TOKEN`: pushes the formula update to `seclerp/homebrew-tap`.
+- `WINGET_TOKEN`: a classic PAT from `seclerp` with `public_repo` scope. `wingetcreate` forks `microsoft/winget-pkgs` into that account if needed. The job fails with a clear message when it is missing.
+
+### One-time checklist
+
+1. Make `seclerp/kbox` and `seclerp/homebrew-tap` public. `brew tap` needs a public tap.
+2. Create the `WINGET_TOKEN` repository secret as described above.
+3. Keep `HOMEBREW_TAP_TOKEN`.
+4. Run `Release` by hand (`workflow_dispatch`) on `main` once, before tagging. This builds every target and checks the manifests, and uploads the `winget-manifests` artifact without submitting anything.
+
+### Winget templates and moderation
+
+The manifest templates live in `packaging/winget/` (`seclerp.kbox.yaml`, `seclerp.kbox.installer.yaml`, `seclerp.kbox.locale.en-US.yaml`). Placeholders are `{{VERSION}}`, `{{TAG}}`, `{{INSTALLER_SHA256}}`, `{{RELEASE_DATE}}` and `{{RELEASE_NOTES}}`. `scripts/winget-manifests.sh --tag vX.Y.Z --version X.Y.Z --zip <path> [--release-notes <file>] --out <dir>` renders them into `<dir>/manifests/s/seclerp/kbox/<version>/`. Edit the templates there, not the rendered output.
+
+The first `seclerp.kbox` PR in `microsoft/winget-pkgs` needs moderator review before `winget install seclerp.kbox` works. Later versions go through the same path, and winget-pkgs' automated checks review them.

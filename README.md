@@ -25,7 +25,31 @@
 
 ## Installation
 
-Download from [GitHub Releases](https://github.com/seclerp/kbox/releases) — archives are built for Linux x86_64, macOS (Apple Silicon and Intel), and Windows x86_64.
+kbox needs Java 21 to run its Kotlin compiler runner. Node.js is optional and only needed to run generated JavaScript.
+
+### macOS
+
+```
+brew install seclerp/tap/kbox
+```
+
+Install Java 21 with `brew install openjdk@21` if you don't have it.
+
+### Windows
+
+```
+winget install seclerp.kbox
+```
+
+Open a new terminal after the install so `kbox` is on your `PATH`.
+
+### Linux
+
+Use the pre-built x86_64 binaries from [GitHub Releases](https://github.com/seclerp/kbox/releases). See [Raw binaries](#raw-binaries) below.
+
+### Raw binaries
+
+Every [GitHub Release](https://github.com/seclerp/kbox/releases) has pre-built archives for Linux x86_64, macOS (Apple Silicon and Intel), and Windows x86_64:
 
 - **macOS**: unzip and drag `kbox.app` to `/Applications`. The app is not notarized, so the first launch needs a right-click → **Open** (or run `xattr -dr com.apple.quarantine /Applications/kbox.app` once).
 - **Windows**: extract and run `kbox.exe`.
