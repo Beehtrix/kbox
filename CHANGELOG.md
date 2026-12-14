@@ -1,6 +1,9 @@
 # Changelog
 ## [Unreleased]
 
+### Fixed
+- Releases publish the Windows archive again and reach Homebrew and winget.
+
 ## [0.1.1] - 2026-12-14
 
 ### Added
