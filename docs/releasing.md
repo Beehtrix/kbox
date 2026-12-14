@@ -66,6 +66,6 @@ The job skips submission when an open winget-pkgs PR titled `seclerp.kbox <versi
 
 ### Winget templates and moderation
 
-The manifest templates live in `packaging/winget/` (`seclerp.kbox.yaml`, `seclerp.kbox.installer.yaml`, `seclerp.kbox.locale.en-US.yaml`). Placeholders are `{{VERSION}}`, `{{TAG}}`, `{{INSTALLER_SHA256}}`, `{{RELEASE_DATE}}` and `{{RELEASE_NOTES}}`. `scripts/winget-manifests.sh --tag vX.Y.Z --version X.Y.Z --zip <path> [--release-notes <file>] --out <dir>` renders them into `<dir>/manifests/s/seclerp/kbox/<version>/`. Edit the templates there, not the rendered output.
+The manifest templates live in `packaging/winget/` (`seclerp.kbox.yaml`, `seclerp.kbox.installer.yaml`, `seclerp.kbox.locale.en-US.yaml`). Placeholders are `{{VERSION}}`, `{{TAG}}`, `{{INSTALLER_SHA256}}`, `{{RELEASE_DATE}}` and `{{RELEASE_NOTES}}`. `scripts/winget-manifests.sh --tag vX.Y.Z --version X.Y.Z --zip <path> [--release-notes <file>] --out <dir>` renders them into `<dir>/manifests/s/seclerp/kbox/<version>/`. Edit the templates there, not the rendered output. The script also writes the `# yaml-language-server: $schema=...` header that `winget validate` expects at the top of each rendered file, built from the template's `ManifestType` and `ManifestVersion`. The templates leave it out so editors don't check the placeholders against the schema.
 
 The first `seclerp.kbox` PR in `microsoft/winget-pkgs` needs moderator review before `winget install seclerp.kbox` works. Later versions go through the same path, and winget-pkgs' automated checks review them.

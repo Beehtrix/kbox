@@ -20,6 +20,11 @@ usage() {
   exit 2
 }
 
+# Print the value of a top-level `Key: value` line in a template, ignoring CRLF line endings.
+template_field() {
+  awk -v key="$1:" '{ sub(/\r$/, "") } $1 == key { print $2; exit }' "$2"
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --tag) [ $# -ge 2 ] || usage; TAG="$2"; shift 2 ;;
@@ -56,13 +61,25 @@ RELEASE_DATE="$(date -u +%Y-%m-%d)"
 DEST="$OUT/manifests/s/seclerp/kbox/$VERSION"
 mkdir -p "$DEST"
 
+# winget validate warns without the schema header. The templates leave it out so editors don't check
+# the placeholders against the schema; it is built from each template's ManifestType and ManifestVersion.
 for name in seclerp.kbox.yaml seclerp.kbox.installer.yaml seclerp.kbox.locale.en-US.yaml; do
-  sed \
-    -e "s|{{VERSION}}|$VERSION|g" \
-    -e "s|{{TAG}}|$TAG|g" \
-    -e "s|{{INSTALLER_SHA256}}|$SHA256|g" \
-    -e "s|{{RELEASE_DATE}}|$RELEASE_DATE|g" \
-    "$TEMPLATES/$name" > "$DEST/$name"
+  manifest_type="$(template_field ManifestType "$TEMPLATES/$name")"
+  manifest_version="$(template_field ManifestVersion "$TEMPLATES/$name")"
+  if [ -z "$manifest_type" ] || [ -z "$manifest_version" ]; then
+    echo "error: $name needs ManifestType and ManifestVersion lines" >&2
+    exit 1
+  fi
+  {
+    printf '# yaml-language-server: $schema=https://aka.ms/winget-manifest.%s.%s.schema.json\n\n' \
+      "$manifest_type" "$manifest_version"
+    sed \
+      -e "s|{{VERSION}}|$VERSION|g" \
+      -e "s|{{TAG}}|$TAG|g" \
+      -e "s|{{INSTALLER_SHA256}}|$SHA256|g" \
+      -e "s|{{RELEASE_DATE}}|$RELEASE_DATE|g" \
+      "$TEMPLATES/$name"
+  } > "$DEST/$name"
 done
 
 # The release notes become a literal block under ReleaseNotes; without notes the placeholder line is dropped.
