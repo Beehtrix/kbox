@@ -1,7 +1,7 @@
 # kbox — Agent Instructions
 
 kbox is a Kotlin/JS compiler playground: a Rust gpui TUI/CLI (`kbox`) talking to a Kotlin/JVM
-compiler runner: one short-lived process per Run, JSON lines over stdio. Design source of truth: `docs/kbox-research.md`.
+compiler runner: one short-lived process per Run, JSON lines over stdio.
 
 ## Layout
 

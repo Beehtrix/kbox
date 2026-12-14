@@ -2,7 +2,7 @@
 
 The visual specification of the kbox desktop app (`kbox-app`, Rust + GPUI Kit). It is the input for building the **component palette** (theme, primitives, components) and then the app itself.
 
-> Sources: §11 of [`kbox-research.md`](kbox-research.md) and the live sketches in [`kbox-research.html`, §11](kbox-research.html#ui) (main view, workbench wireframe, mouse/hover/menu sketch, palette, IR, DCE, comparison, completion). Every value below is taken from the sketches' stylesheet (`.term`, `.tui`, `.pane`, `.hdr`, `.files`, `.popup`, `.menu`, `.hovercard`, `.tip`, … and the `--t-*` variables). **The sketches are the target, not an approximation.** If this document and the sketches disagree, check §11 of the research doc, then fix whichever is wrong.
+> This document is the visual source of truth. **Every value below is the target, not an approximation.** If the app and this document disagree, fix whichever is wrong.
 
 ## Contents
 
@@ -36,9 +36,9 @@ These rules come first; when a detail isn't specified below, derive it from them
 
 ## 2. Design tokens
 
-### 2.1 Base palette (the `--t-*` variables)
+### 2.1 Base palette
 
-These keys are the contract: the HTML sketches and the app theme use **the same names**.
+These keys are the contract: the rest of this document refers to colours by **these names**.
 
 | Token | Hex | Used for |
 |---|---|---|
@@ -68,7 +68,7 @@ Syntax colours are deliberately Darcula-like (a Kotlin developer's home turf); d
 
 ### 2.3 Surface (elevation) colours
 
-The palette has three flat layers plus floating surfaces. These hex values are used literally in the sketches; give them names in the theme.
+The palette has three flat layers plus floating surfaces. Use these hex values literally; give them names in the theme.
 
 | Token (proposed name) | Hex | Used for |
 |---|---|---|
@@ -160,8 +160,8 @@ The palette has three flat layers plus floating surfaces. These hex values are u
 - **Rows:** toolbar · panels (fill) · status line. Nothing else. There is no buffer line, no diagnostics bar, no shortcut bar.
 - **Panel frame:** each panel is a 1 px `line` box; neighbours overlap their borders by half a pixel, so the seam is a single line. **The focused panel is not outlined in accent**; focus is shown only by its header title turning from `dim` to `fg` (and by the caret / selected row inside it).
 - **Maximize:** a maximized panel takes the whole panel row; the toolbar and status line stay. Explorers (IR, DCE, comparison) are just maximized viewer tabs, not separate screens.
-- **Narrow windows (< ~1 100 px):** OUTPUTS becomes a slide-over panel from the left (same styling, `shadow.popover` on its right edge), and closes after you open something. Below the mobile breakpoint in the HTML, panels stack; the app doesn't need that.
-- **Two-panel variant** (`.tui.wb.two`, used in comparison and some explorers): `290 px` + `1fr`.
+- **Narrow windows (< ~1 100 px):** OUTPUTS becomes a slide-over panel from the left (same styling, `shadow.popover` on its right edge), and closes after you open something.
+- **Two-panel variant** (used in comparison and some explorers): `290 px` + `1fr`.
 
 ### 4.2 Z-order
 
@@ -277,7 +277,7 @@ See §6 for text rendering. Chrome:
 
 - Anchored under the caret. `surface.popover`, 1 px `border.popover`, square, `shadow.popover`, min-width 290 px, 12 px.
 - **Row:** `padding 1px 10px`, gap 10 px: kind glyph column (16 px, `dim`: `ƒ` function, `v` value, `c` class, `-X` argument, `φ` phase, `//` directive) · label (`fg`, typed prefix in `fn` 700) · detail/type (`margin-left: auto`, `dim`). Selected: `row.selected-popover`.
-- Directive, argument and phase completion use the same component (§11.9 of the research doc).
+- Directive, argument and phase completion use the same component.
 
 ### 5.14 Inline hint (`InlineHint`)
 
@@ -288,7 +288,7 @@ See §6 for text rendering. Chrome:
 ### 5.15 Badge (`CountBadge`)
 
 - Text-only: glyph + number, `▲1` (`warn`), `✖2` (`err`). No pill, no fill, no border. Used in the tree (`problems`) and the status line, nowhere else.
-- The research HTML also has a bordered variant (`.badge-t`: 10.5 px, 1 px `line` border, `dim`). Keep it only for non-actionable tags inside explorers (e.g. `[entry]` in the DCE tree), and prefer plain `dim` text there too.
+- A bordered variant (10.5 px, 1 px `line` border, `dim`) is allowed only for non-actionable tags inside explorers (e.g. `[entry]` in the DCE tree); prefer plain `dim` text there too.
 
 ### 5.16 Diff view (`DiffView`)
 
@@ -435,7 +435,7 @@ Shortcuts are written in macOS notation (`⌘S`, `⌥⌘J`, `⌘⇧↩`) and ren
 
 ## 11. Theme file shape
 
-Themes are plain GPUI Kit theme files (the `ThemeSet` JSON format Kit loads natively); kbox has no theme format or token model of its own. The default dark theme is `kbox-ui/assets/themes/kbox-dark.json`, with the values below written straight into Kit's keys (`background`, `foreground`, `border`, `primary.background`, `list.hover.background`, `highlight.syntax.*`, …). The design palette, keyed like the sketches' `--t-*` variables, for reference:
+Themes are plain GPUI Kit theme files (the `ThemeSet` JSON format Kit loads natively); kbox has no theme format or token model of its own. The default dark theme is `kbox-ui/assets/themes/kbox-dark.json`, with the values below written straight into Kit's keys (`background`, `foreground`, `border`, `primary.background`, `list.hover.background`, `highlight.syntax.*`, …). The design palette, keyed like the tokens in §2, for reference:
 
 ```toml
 name = "kbox dark"
@@ -518,6 +518,6 @@ Build these as a reusable palette (a gallery/story window that renders each comp
 6. **Lists:** `TreeRow` and `OutputsTree` (group, file, child, version, badge, red run, hover, selected, filtered), `PhaseList`, `ReachabilityTree`, `DataTable`.
 7. **Floating:** `Menu`/`MenuItem` (kbd, detail, checkable, disabled, separator), `HoverCard` (header/body/footer), `CompletionList`, `Palette` (input, rows, footer, scrim), `DropZone`.
 8. **Code:** `CodeView` (gutter, syntax runs, selection, caret, current line), `InlineHint`, diagnostics (wavy underline, gutter dot), caret-linking highlight, directive dimming/lighting, fold line, `DiffView` (unified, side by side).
-9. **Compositions** to validate against the sketches: the §11.2 main view, the §11.12 mouse sketch (menu + hover card + tooltip), the §11.4 palette, the §11.5 IR explorer, the §11.7 comparison. Put the HTML sketch and the app screenshot side by side; they should be indistinguishable apart from text rendering.
+9. **Compositions** to validate against this document: the workbench (§4.1), pointer interactions (menu §5.10 + hover card §5.11 + tooltip §5.12), the `⌘P` palette (§5.9), the explorer lists (§5.17), the compiler comparison (§5.16).
 
 **Acceptance criteria for the palette:** monospace everywhere; zero rounded corners; only the tokens above (no ad-hoc hex values in components); every interactive element has hover, selected/active and disabled states and a tooltip with its shortcut; nothing animates except the progress line.
