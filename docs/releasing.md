@@ -16,7 +16,7 @@ cargo release <version> --execute --no-confirm
 
 Drop `--execute` for a dry run. With it, cargo-release:
 
-1. Inserts `## [<version>] - <date>` below `## [Unreleased]` in `CHANGELOG.md`.
+1. Inserts `## [<version>] - <date>` below `## [Unreleased]` in `CHANGELOG.md`, and updates the compare links at the bottom of the file: `[Unreleased]` now compares from `v<version>`, and a new `[<version>]` line compares the previous tag with `v<version>`.
 2. Bumps `version` in the root `Cargo.toml`; all crates inherit it through `version.workspace = true`. `Cargo.lock` is updated. This is a no-op when the version does not change, as in the first release: `cargo release 0.1.0` commits only the changelog heading.
 3. Creates one commit, `misc: Release v<version>`.
 4. Tags it `v<version>`.
@@ -29,6 +29,15 @@ The root `release.toml` holds the shared settings: `allow-branch`, `shared-versi
 ## Changelog rules
 
 The workflow takes the release notes from `CHANGELOG.md` and fails the build unless there is exactly one `## [<version>] - YYYY-MM-DD` heading with content. Don't write this heading by hand; cargo-release inserts it with the current date. Collect notes under `## [Unreleased]` between releases.
+
+The link definitions at the end of the file turn the headings into compare links, newest first:
+
+```
+[Unreleased]: https://github.com/seclerp/kbox/compare/v<latest>...HEAD
+[<latest>]: https://github.com/seclerp/kbox/compare/v<previous>...v<latest>
+```
+
+Don't edit them by hand either. cargo-release rewrites the `[Unreleased]` line on each release and adds the new version's line below it. It stops the release unless there is exactly one `...HEAD` link and one `[Unreleased]: ` line, so keep both. Labels match the heading text without the `v` (`[0.1.1]`, not `[v0.1.1]`). The definitions sit after the oldest section, so they never end up in a release's notes.
 
 ## The release workflow
 

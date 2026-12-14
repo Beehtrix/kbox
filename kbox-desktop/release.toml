@@ -1,7 +1,20 @@
 tag = true
 tag-name = "v{{version}}"
+
 [[pre-release-replacements]]
 file = "../CHANGELOG.md"
 search = '(?m)^## \[Unreleased\]$'
 replace = "## [Unreleased]\n\n## [{{version}}] - {{date}}"
+exactly = 1
+
+[[pre-release-replacements]]
+file = "../CHANGELOG.md"
+search = '\.\.\.HEAD'
+replace = "...v{{version}}"
+exactly = 1
+
+[[pre-release-replacements]]
+file = "../CHANGELOG.md"
+search = '(?m)^\[Unreleased\]: '
+replace = "[Unreleased]: https://github.com/seclerp/kbox/compare/v{{version}}...HEAD\n[{{version}}]: "
 exactly = 1
