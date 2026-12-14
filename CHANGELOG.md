@@ -1,6 +1,8 @@
 # Changelog
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Added
 - kbox is available from Homebrew on macOS: `brew install seclerp/tap/kbox`.
 - kbox is available from winget as `seclerp.kbox` on Windows, installed as a portable package with `kbox` on
