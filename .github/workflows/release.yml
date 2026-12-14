@@ -152,6 +152,52 @@ jobs:
             exit 1
           }
 
+      - name: Render winget manifests
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="$GITHUB_REF_NAME"
+            VERSION="${TAG#v}"
+          else
+            VERSION="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+            TAG="v${VERSION}"
+          fi
+          NOTES_ARGS=()
+          if [ -f release-notes.md ]; then
+            NOTES_ARGS=(--release-notes release-notes.md)
+          fi
+          ./scripts/winget-manifests.sh --tag "$TAG" --version "$VERSION" --zip "$ARCHIVE_PATH" "${NOTES_ARGS[@]}" --out dist/winget
+          echo "WINGET_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "WINGET_MANIFEST_DIR=dist/winget/manifests/s/seclerp/kbox/$VERSION" >> "$GITHUB_ENV"
+
+      - name: Check winget is available
+        id: winget_check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $missing = $null -eq (Get-Command winget -ErrorAction SilentlyContinue)
+          "missing=$($missing.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install winget
+        if: runner.os == 'Windows' && steps.winget_check.outputs.missing == 'true'
+        uses: Cyberboss/install-winget@v1
+
+      - name: Validate winget manifests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          winget validate --manifest $env:WINGET_MANIFEST_DIR
+          if ($LASTEXITCODE -ne 0) { throw "winget validate failed for $env:WINGET_MANIFEST_DIR" }
+
+      - name: Upload winget manifests
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests
+          path: dist/winget
+          if-no-files-found: error
+
       - name: Upload Release Asset
         uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
@@ -174,8 +220,8 @@ jobs:
 
       - name: Update formula
         env:
-          # Needs read access to private kbox releases; see scripts/bump.sh
-          # in the tap. The same token also authorizes the push below.
+          # Release downloads are public, so reading them needs no token; see scripts/bump.sh
+          # in the tap. The token is still needed to push the formula update below.
           GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: scripts/bump.sh "${GITHUB_REF_NAME}"
 
@@ -190,3 +236,92 @@ jobs:
           fi
           git commit -m "Bump kbox to ${GITHUB_REF_NAME}"
           git push
+
+  publish-winget:
+    name: Publish to winget
+    runs-on: windows-latest
+    needs: build-release
+    if: startsWith(github.ref, 'refs/tags/')
+    timeout-minutes: 20
+    steps:
+      - name: Download winget manifests
+        uses: actions/download-artifact@v4
+        with:
+          name: winget-manifests
+          path: dist/winget
+
+      - name: Check WINGET_TOKEN and locate manifests
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) {
+            throw 'The WINGET_TOKEN secret is missing. Add a classic PAT with public_repo scope as a repository secret.'
+          }
+          $versionDirs = @(Get-ChildItem -Path 'dist/winget/manifests/s/seclerp/kbox' -Directory)
+          if ($versionDirs.Count -ne 1) {
+            throw "Expected exactly one rendered version directory, found $($versionDirs.Count)."
+          }
+          "WINGET_VERSION=$($versionDirs[0].Name)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WINGET_MANIFEST_DIR=$($versionDirs[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Check winget is available
+        id: winget_check
+        shell: pwsh
+        run: |
+          $missing = $null -eq (Get-Command winget -ErrorAction SilentlyContinue)
+          "missing=$($missing.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install winget
+        if: steps.winget_check.outputs.missing == 'true'
+        uses: Cyberboss/install-winget@v1
+
+      - name: Skip when the version is already submitted
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          $titles = @(gh pr list --repo microsoft/winget-pkgs --state open --search 'seclerp.kbox in:title' --limit 100 --json title --jq '.[].title')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list open winget-pkgs pull requests.' }
+          $pattern = 'seclerp\.kbox.*\b' + [regex]::Escape($env:WINGET_VERSION) + '\b'
+          $openPr = @($titles | Where-Object { $_ -match $pattern })
+          gh api "repos/microsoft/winget-pkgs/contents/manifests/s/seclerp/kbox/$env:WINGET_VERSION" --silent 2>$null
+          $merged = $LASTEXITCODE -eq 0
+          if ($openPr.Count -gt 0 -or $merged) {
+            Write-Host "Skipping submission: an open PR or a merged manifest already exists for $env:WINGET_VERSION."
+            'submit=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            'submit=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+      - name: Enable local manifest installs
+        if: steps.check.outputs.submit == 'true'
+        shell: pwsh
+        run: |
+          winget settings --enable LocalManifestFiles
+          if ($LASTEXITCODE -ne 0) { throw "Could not enable LocalManifestFiles, exit code $LASTEXITCODE." }
+
+      - name: Smoke test install from manifest
+        if: steps.check.outputs.submit == 'true'
+        shell: pwsh
+        run: |
+          winget install --manifest $env:WINGET_MANIFEST_DIR --accept-source-agreements --accept-package-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "winget install --manifest failed, exit code $LASTEXITCODE." }
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          $kbox = Get-Command kbox -ErrorAction Stop
+          Write-Host "Resolved kbox: $($kbox.Source)"
+          $runner = Join-Path (Split-Path -Parent $kbox.Source) 'session-runner\bin\kbox-session-runner.bat'
+          if (-not (Test-Path -LiteralPath $runner)) { throw "session-runner not found beside kbox.exe: $runner" }
+          & kbox --version
+          if ($LASTEXITCODE -ne 0) { throw "kbox --version exited with $LASTEXITCODE." }
+
+      - name: Submit to winget-pkgs
+        if: steps.check.outputs.submit == 'true'
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile wingetcreate.exe -UseBasicParsing
+          .\wingetcreate.exe submit --token $env:WINGET_TOKEN $env:WINGET_MANIFEST_DIR
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit failed, exit code $LASTEXITCODE." }
