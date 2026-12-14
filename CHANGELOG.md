@@ -2,8 +2,18 @@
 ## [Unreleased]
 
 ### Added
-- kbox is available from winget as `seclerp.kbox` on Windows, installed as a portable package with `kbox` on `PATH`.
-- Windows release builds link the MSVC runtime statically, so `kbox.exe` runs without the VC++ Redistributable.
+- kbox is available from Homebrew on macOS: `brew install seclerp/tap/kbox`.
+- kbox is available from winget as `seclerp.kbox` on Windows, installed as a portable package with `kbox` on
+`PATH`.
+- kbox writes its own log to `kbox.log` in its user data directory, next to `session-runner.log`. `KBOX_LOG`
+moves the file and `RUST_LOG` sets the verbosity (`info` by default).
+([#49](https://github.com/seclerp/kbox/issues/49))
+- Windows release builds link the MSVC runtime statically, so `kbox.exe` runs without the VC++
+Redistributable.
+### Fixed
+- kbox no longer opens a console window on Windows, and compiles no longer flash a terminal window for the
+compiler runner or Node.js. `--help`, `--version` and argument errors still print to the terminal kbox was
+started from. ([#48](https://github.com/seclerp/kbox/issues/48))
 - kbox finds its session runner when it is started through a symlink.
 
 ## [0.1.0] - 2026-12-11
