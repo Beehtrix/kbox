@@ -1,0 +1,29 @@
+PackageIdentifier: seclerp.kbox
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: Andrii Rublov
+PublisherUrl: https://github.com/seclerp
+PublisherSupportUrl: https://github.com/seclerp/kbox/issues
+PackageName: kbox
+PackageUrl: https://github.com/seclerp/kbox
+Author: Andrii Rublov
+License: MIT
+LicenseUrl: https://github.com/seclerp/kbox/blob/main/LICENSE
+Copyright: Copyright (c) 2026 Andrii Rublov
+ShortDescription: Desktop workbench for Kotlin compiler development
+Description: >-
+  kbox is a desktop workbench for Kotlin compiler development. Edit Kotlin
+  snippets, compile them with downloaded Kotlin compiler releases or a local
+  compiler build, inspect the compiler output, and run the result.
+  Java 21 is required for the Kotlin compiler runner. Node.js is optional and
+  is needed only to run JavaScript output.
+Moniker: kbox
+Tags:
+  - kotlin
+  - compiler
+  - kotlinc
+  - playground
+{{RELEASE_NOTES}}
+ReleaseNotesUrl: https://github.com/seclerp/kbox/releases/tag/{{TAG}}
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
