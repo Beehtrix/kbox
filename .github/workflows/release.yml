@@ -294,6 +294,8 @@ jobs:
           } else {
             'submit=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           }
+          # gh api exits 1 when the manifest doesn't exist; don't let that become the step's exit code.
+          exit 0
 
       - name: Enable local manifest installs
         if: steps.check.outputs.submit == 'true'
