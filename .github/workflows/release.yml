@@ -303,12 +303,17 @@ jobs:
         run: |
           winget settings --enable LocalManifestFiles
           if ($LASTEXITCODE -ne 0) { throw "Could not enable LocalManifestFiles, exit code $LASTEXITCODE." }
+          # winget's archive scan for local manifests rejects the session runner's jars (compressed directory
+          # entries, sticky mode bits); installs from the winget source don't run it. The smoke test's
+          # --ignore-local-archive-malware-scan only works with this setting enabled.
+          winget settings --enable LocalArchiveMalwareScanOverride
+          if ($LASTEXITCODE -ne 0) { throw "Could not enable LocalArchiveMalwareScanOverride, exit code $LASTEXITCODE." }
 
       - name: Smoke test install from manifest
         if: steps.check.outputs.submit == 'true'
         shell: pwsh
         run: |
-          winget install --manifest $env:WINGET_MANIFEST_DIR --accept-source-agreements --accept-package-agreements --disable-interactivity
+          winget install --manifest $env:WINGET_MANIFEST_DIR --accept-source-agreements --accept-package-agreements --disable-interactivity --ignore-local-archive-malware-scan
           if ($LASTEXITCODE -ne 0) { throw "winget install --manifest failed, exit code $LASTEXITCODE." }
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           $kbox = Get-Command kbox -ErrorAction Stop

@@ -57,7 +57,7 @@ Each target runs `./gradlew installDist`, builds `kbox` with `cargo build --rele
 Two jobs publish the release after the builds succeed:
 
 - `bump-homebrew-tap` runs the tap's `scripts/bump.sh` and pushes the updated `Formula/kbox.rb` to `seclerp/homebrew-tap`. It needs the `HOMEBREW_TAP_TOKEN` secret, which is used only to push. Release downloads are public, so `bump.sh` needs no token to read them.
-- `publish-winget` (tags only) installs the `seclerp.kbox` manifest from the `winget-manifests` artifact, checks that `kbox --version` exits with 0 and that `session-runner\bin\kbox-session-runner.bat` sits beside the installed `kbox.exe`, then runs `wingetcreate submit` to open a PR in `microsoft/winget-pkgs`. It needs the `WINGET_TOKEN` secret.
+- `publish-winget` (tags only) installs the `seclerp.kbox` manifest from the `winget-manifests` artifact, checks that `kbox --version` exits with 0 and that `session-runner\bin\kbox-session-runner.bat` sits beside the installed `kbox.exe`, then runs `wingetcreate submit` to open a PR in `microsoft/winget-pkgs`. It needs the `WINGET_TOKEN` secret. The test install passes `--ignore-local-archive-malware-scan` and enables the `LocalArchiveMalwareScanOverride` setting it requires: winget's archive scan for local manifests rejects the bundled Java jars (compressed directory entries, sticky mode bits), and installs from the winget source don't run that scan.
 
 The job skips submission when an open winget-pkgs PR titled `seclerp.kbox <version>` or an existing `manifests/s/seclerp/kbox/<version>` already exists, so a re-run is safe.
 
