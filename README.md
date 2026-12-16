@@ -17,15 +17,15 @@
 - Edit snippets with more than one file or module using `// FILE:` and `// MODULE:` from the Kotlin compiler test format.
 - Switch between downloaded Kotlin compiler releases and a [local compiler build](#environment).
 - Set compiler arguments. Flag suggestions come from the selected compiler.
-- Read compiler diagnostics and browse JavaScript, KLibs, and source files in the output tree. The compile log shows the output directory.
-- Run generated JavaScript with Node.js. The console shows stdout, stderr, and the exit status.
+- Read compiler diagnostics and browse JavaScript, Wasm, KLibs, and source files in the output tree.
+- Run the compiled program with Node.js, for both JS and Wasm targets.
 
 > [!NOTE]
-> Kotlin/JS is currently the only supported target.
+> Supported targets: Kotlin/JS, Kotlin/Wasm (JS), and Kotlin/Wasm (WASI). See [Limitations](#limitations) for the supported compiler versions.
 
 ## Installation
 
-kbox needs Java 21 to run its Kotlin compiler runner. Node.js is optional and only needed to run generated JavaScript.
+kbox needs Java 21 to run its Kotlin compiler runner. Node.js is optional and only needed to run compiled programs (JS and Wasm).
 
 ### macOS
 
@@ -111,11 +111,11 @@ fun main() {
 
 ### Compiling and executing
 
-In the toolbar, select a released compiler or a [local build from your Kotlin checkout](#environment), then:
+In the toolbar, select a target, a released compiler or a [local build from your Kotlin checkout](#environment), then:
 
 - **Compile**: builds the snippet without running it.
 - **Compile and Run**: builds and runs the program; the console shows stdout, stderr, and the exit status. All three examples above print `Hello`.
-- **Settings gear**: opens the compiler arguments popover: one editor per pipeline stage (`Kotlin → JS klib`, `Klib → JS`). Flag suggestions come from the selected compiler.
+- **Settings gear**: opens the compiler arguments popover: one editor per pipeline stage of the selected target. Flag suggestions come from the selected compiler.
 
 ### Output
 
@@ -123,7 +123,8 @@ The **Outputs** panel shows a tree of the files the compiler wrote to the run's 
 
 - `sources/`: the snippet's source files, split per `// FILE:` and `// MODULE:`. They are the sources that were fed to the compiler.
 - `build/klib/`: one `<module>.klib` per module, produced by the KLIB (first) stage.
-- `build/js/`: generated JavaScript, produced by the codegen (second) stage. The entry file for JS target is `main.mjs` (or `main.js`)
+- `build/js/` (JS target): generated JavaScript, produced by the codegen (second) stage. The entry file is `main.mjs` (or `main.js`).
+- `build/wasm/` (Wasm targets): the `.wasm` binary and its JavaScript loader, produced by the codegen (second) stage. The entry file is `main.mjs` (or `main.js`).
 
 The Log panel lists logs and diagnostics, also includes the output directory path. The Run panel includes the program output, when applicable.
 
@@ -144,7 +145,7 @@ The Kotlin standard library is always bundled, including for the JVM target. The
 
 ## Environment
 
-kbox uses Java 21 to start its bundled Kotlin compiler runner. Node.js is needed only when running generated JavaScript; by default kbox looks for `node` on `PATH`.
+kbox uses Java 21 to start its bundled Kotlin compiler runner. Node.js is needed only when running compiled programs (JS and Wasm); by default kbox looks for `node` on `PATH`.
 
 - `KBOX_NODE`: Path to the Node.js executable.
 - `KBOX_COMPILERS_DIR`: Directory for downloaded compiler releases. Defaults to kbox's user data directory.
