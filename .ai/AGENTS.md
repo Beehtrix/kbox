@@ -86,6 +86,28 @@ type(scope): Summary
 - gpui-kit changes: commit and push *inside the submodule* (branch `kbox`) first, then a separate
   pointer-bump commit here. Never remove `exclude = ["third_party"]` from the root `Cargo.toml`.
 
+## Changelog guidelines
+
+`CHANGELOG.md` entries go under `## [Unreleased]`, in the section matching the change (`### Added`,
+`### Changed`, `### Fixed`…); release rules live in `docs/releasing.md`. One bullet per change, in a
+format close to the commit one (`[]` parts are optional):
+
+```
+- subsystem: Short description [(#ID [by @author])]
+```
+
+- `subsystem` = the subsystem of the commit, PR or issue (`docs`, `build`, `compile`…). Omit the kind
+  (`fix`, `feat`…) — the changelog section already says it.
+- Capitalized description, no trailing period.
+- `#ID` = the issue (or PR, if one exists) related to the change. Mention it whenever there is one.
+- `by @author` only when the change is by someone other than the repo author (`seclerp`); it always
+  comes with the ID: `(#ID by @author)`.
+
+```
+- ui: Grow the compiler args editors with their content (#51)
+- build: Sign the macOS release archive (#60 by @contributor)
+```
+
 ## Pull request guidelines
 
 - Title format matches commit guidelines: `type(scope): Summary`.
