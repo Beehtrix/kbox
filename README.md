@@ -127,6 +127,21 @@ The **Outputs** panel shows a tree of the files the compiler wrote to the run's 
 
 The Log panel lists logs and diagnostics, also includes the output directory path. The Run panel includes the program output, when applicable.
 
+## Limitations
+
+Currently, only such compilation targets are supported:
+
+| Target | Version range | Notes |
+|---|---|---|
+| JS | 2.0.0+ | |
+| Wasm-JS | 2.4.0+ | Earlier compiler distributions don't ship `kotlin-stdlib-wasm-js.klib` |
+| Wasm-Wasi | 2.4.20+ | Earlier compiler distributions don't ship `kotlin-stdlib-wasm-wasi.klib` |
+
+The Kotlin standard library is always bundled, including for the JVM target. There is currently no way to opt out.
+
+> [!WARNING]
+> kbox has no security layer or sandboxing, so you're responsible for reviewing code snippets before compiling and running them. kbox does basic input validation but can't guarantee that an arbitrary code snippet executes safely.
+
 ## Environment
 
 kbox uses Java 21 to start its bundled Kotlin compiler runner. Node.js is needed only when running generated JavaScript; by default kbox looks for `node` on `PATH`.
