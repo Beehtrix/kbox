@@ -38,7 +38,8 @@ class ProtocolTest {
     @Test
     fun testTargetRequestsRoundTrip() {
         for ((name, target) in listOf(
-            "compile.request.wasm.json" to WireTarget.Wasm
+            "compile.request.wasm.json" to WireTarget.Wasm,
+            "compile.request.jvm.json" to WireTarget.Jvm
         )) {
             val line = sample(name)
 

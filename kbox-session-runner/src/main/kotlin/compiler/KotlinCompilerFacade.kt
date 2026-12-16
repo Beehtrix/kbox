@@ -4,6 +4,7 @@ import dev.kbox.session.runner.dynamic.DynamicCliCompiler
 import dev.kbox.session.runner.dynamic.DynamicCompilerLocation
 import dev.kbox.session.runner.dynamic.DynamicContext
 import dev.kbox.session.runner.dynamic.DynamicK2JSCompiler
+import dev.kbox.session.runner.dynamic.DynamicK2JVMCompiler
 import dev.kbox.session.runner.dynamic.DynamicKotlinWasmCompiler
 import dev.kbox.session.runner.dynamic.DynamicMessageCollector
 import dev.kbox.session.runner.dynamic.DynamicParseCommandLineArguments
@@ -87,6 +88,7 @@ class KotlinCompilerFacade(compilerJarUrls: Array<URL>): AutoCloseable {
     private fun createCompiler(target: CompilerTarget): DynamicCliCompiler = when (target) {
         CompilerTarget.JS -> context.createInstance<DynamicK2JSCompiler>()
         CompilerTarget.WASM -> context.createInstance<DynamicKotlinWasmCompiler>()
+        CompilerTarget.JVM -> context.createInstance<DynamicK2JVMCompiler>()
     }
 
     override fun close() {

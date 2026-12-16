@@ -169,6 +169,29 @@ class KotlinCompilerFacadeTest {
     }
 
     @Test
+    fun testJvmCompilesToClasses() {
+        val dist = assumeLocalKotlinDist()
+
+        createLocalSnapshotCompiler(dist.kotlincJarFiles).use { compiler ->
+            val tempDir = kotlin.io.path.createTempDirectory("kbox-test-jvm").toFile()
+            try {
+                val testFile = File(tempDir, "main.kt").apply { writeText("fun main() { println(\"hello\") }") }
+                val outDir = File(tempDir, "out")
+
+                val result = compiler.compile(
+                    CompilerTarget.JVM,
+                    listOf(testFile.absolutePath, "-d", outDir.absolutePath)
+                )
+
+                assertEquals(OK, result.exitCode, result.diagnostics.toString())
+                assertTrue(File(outDir, "MainKt.class").isFile)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
     fun testTargetsShareOneFacade() {
         val dist = assumeLocalKotlinDist()
 

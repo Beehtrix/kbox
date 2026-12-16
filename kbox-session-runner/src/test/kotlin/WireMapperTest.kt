@@ -14,6 +14,7 @@ class WireMapperTest {
     fun testTargetMapping() {
         assertEquals(CompilerTarget.JS, WireTarget.Js.toDomain())
         assertEquals(CompilerTarget.WASM, WireTarget.Wasm.toDomain())
+        assertEquals(CompilerTarget.JVM, WireTarget.Jvm.toDomain())
     }
 
     @Test

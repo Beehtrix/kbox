@@ -15,6 +15,8 @@ enum class WireTarget(val string: String) {
 	/// Both wasm-js and wasm-wasi: the `-Xwasm-target` arg picks one.
 	@SerialName("WASM")
 	Wasm("WASM"),
+	@SerialName("JVM")
+	Jvm("JVM"),
 }
 
 /// Params of the `compile` method: one compiler invocation.

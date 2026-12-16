@@ -14,3 +14,6 @@ interface DynamicK2JSCompiler : DynamicCliCompiler
 /** Covers both `wasm-js` and `wasm-wasi`; `-Xwasm-target` picks one. Absent before Kotlin 2.4.0. */
 @DynamicType("org.jetbrains.kotlin.cli.js.KotlinWasmCompiler")
 interface DynamicKotlinWasmCompiler : DynamicCliCompiler
+
+@DynamicType("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
+interface DynamicK2JVMCompiler : DynamicCliCompiler

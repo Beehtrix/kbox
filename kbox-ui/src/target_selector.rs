@@ -163,6 +163,7 @@ fn target_display_name(target: CompilerTarget) -> SharedString {
         CompilerTarget::Js => "JS".into(),
         CompilerTarget::WasmJs => "Wasm (JS)".into(),
         CompilerTarget::WasmWasi => "Wasm (WASI)".into(),
+        CompilerTarget::Jvm => "JVM".into(),
     }
 }
 

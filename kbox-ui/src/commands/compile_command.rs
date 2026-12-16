@@ -159,6 +159,9 @@ async fn run_pipeline(
                 &output_dir,
                 &args,
             ),
+            Some(CompilerTarget::Jvm) => {
+                return Err(anyhow!("Kotlin/JVM is not supported at the moment."));
+            }
         };
         let closed = session.close();
         let pipeline = result?;

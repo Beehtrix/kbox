@@ -31,6 +31,7 @@ pub fn target_stages(target: Option<CompilerTarget>) -> &'static [CompilerPhase]
     match target {
         None | Some(CompilerTarget::Js) => js_pipeline(),
         Some(CompilerTarget::WasmJs | CompilerTarget::WasmWasi) => wasm_pipeline(),
+        Some(CompilerTarget::Jvm) => &[],
     }
 }
 

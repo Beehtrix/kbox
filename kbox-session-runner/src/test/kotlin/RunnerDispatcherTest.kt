@@ -60,7 +60,8 @@ class RunnerDispatcherTest {
     @Test
     fun testTargetIsPassedToHandler() {
         for ((name, target) in listOf(
-            "compile.request.wasm.json" to WireTarget.Wasm
+            "compile.request.wasm.json" to WireTarget.Wasm,
+            "compile.request.jvm.json" to WireTarget.Jvm
         )) {
             val request = RunnerJson.decodeFromString<RequestEnvelope>(sample(name))
             val handler = FakeHandler(CompileResult(0, emptyList(), "", 0u))

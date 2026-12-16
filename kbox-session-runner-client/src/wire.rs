@@ -111,6 +111,8 @@ pub enum WireTarget {
     /// Both wasm-js and wasm-wasi: the `-Xwasm-target` arg picks one.
     #[serde(rename = "WASM")]
     Wasm,
+    #[serde(rename = "JVM")]
+    Jvm,
 }
 
 /// Mirrors the runner's `compiler/DiagnosticSeverity.kt`.
@@ -172,6 +174,7 @@ impl From<&CompileRequest> for CompileParams {
             target: match request.compiler_target {
                 CompilerTarget::Js => WireTarget::Js,
                 CompilerTarget::WasmJs | CompilerTarget::WasmWasi => WireTarget::Wasm,
+                CompilerTarget::Jvm => WireTarget::Jvm,
             },
             args: request.args.clone(),
         }
@@ -245,6 +248,9 @@ mod tests {
     const WASM_REQUEST: &str = include_str!(
         "../../kbox-session-runner/src/test/resources/protocol/compile.request.wasm.json"
     );
+    const JVM_REQUEST: &str = include_str!(
+        "../../kbox-session-runner/src/test/resources/protocol/compile.request.jvm.json"
+    );
     const RESULT: &str =
         include_str!("../../kbox-session-runner/src/test/resources/protocol/compile.result.json");
     const ERROR: &str =
@@ -280,14 +286,20 @@ mod tests {
     }
 
     #[test]
-    fn wasm_request_decodes_and_round_trips() {
-        let request: RequestEnvelope<CompileParams> =
-            serde_json::from_str(WASM_REQUEST.trim_end()).expect("decode request");
-        assert_eq!(request.params.target, WireTarget::Wasm);
-        assert_eq!(
-            serde_json::to_string(&request).expect("encode request"),
-            WASM_REQUEST.trim_end()
-        );
+    fn target_requests_decode_and_round_trip() {
+        for (line, target) in [
+            (WASM_REQUEST, WireTarget::Wasm),
+            (JVM_REQUEST, WireTarget::Jvm),
+        ] {
+            let request: RequestEnvelope<CompileParams> =
+                serde_json::from_str(line.trim_end()).expect("decode request");
+
+            assert_eq!(request.params.target, target);
+            assert_eq!(
+                serde_json::to_string(&request).expect("encode request"),
+                line.trim_end()
+            );
+        }
     }
 
     #[test]
@@ -390,6 +402,7 @@ mod tests {
             (CompilerTarget::Js, WireTarget::Js),
             (CompilerTarget::WasmJs, WireTarget::Wasm),
             (CompilerTarget::WasmWasi, WireTarget::Wasm),
+            (CompilerTarget::Jvm, WireTarget::Jvm),
         ];
         for (compiler_target, wire) in pairs {
             let request = CompileRequest {

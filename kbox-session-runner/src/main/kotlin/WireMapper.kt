@@ -8,6 +8,7 @@ import dev.kbox.session.runner.compiler.DiagnosticSeverity
 fun WireTarget.toDomain(): CompilerTarget = when (this) {
     WireTarget.Js -> CompilerTarget.JS
     WireTarget.Wasm -> CompilerTarget.WASM
+    WireTarget.Jvm -> CompilerTarget.JVM
 }
 
 fun DiagnosticSeverity.toWire(): WireSeverity = when (this) {

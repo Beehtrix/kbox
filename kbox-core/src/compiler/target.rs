@@ -10,6 +10,7 @@ pub enum CompilerTarget {
     Js,
     WasmJs,
     WasmWasi,
+    Jvm,
 }
 
 impl fmt::Display for CompilerTarget {
@@ -18,6 +19,7 @@ impl fmt::Display for CompilerTarget {
             CompilerTarget::Js => write!(f, "js"),
             CompilerTarget::WasmJs => write!(f, "wasm-js"),
             CompilerTarget::WasmWasi => write!(f, "wasm-wasi"),
+            CompilerTarget::Jvm => write!(f, "jvm"),
         }
     }
 }
@@ -30,6 +32,7 @@ impl FromStr for CompilerTarget {
             "js" => Ok(CompilerTarget::Js),
             "wasm-js" => Ok(CompilerTarget::WasmJs),
             "wasm-wasi" => Ok(CompilerTarget::WasmWasi),
+            "jvm" => Ok(CompilerTarget::Jvm),
             _ => Err(anyhow!("Unknown compiler id: {s}")),
         }
     }
@@ -43,7 +46,7 @@ impl CompilerTarget {
     /// Limitations table.
     pub fn min_version(self) -> (u64, u64, u64) {
         match self {
-            CompilerTarget::Js => (2, 0, 0),
+            CompilerTarget::Js | CompilerTarget::Jvm => (2, 0, 0),
             CompilerTarget::WasmJs => (2, 4, 0),
             CompilerTarget::WasmWasi => (2, 4, 20),
         }
@@ -74,10 +77,11 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    const ALL: [CompilerTarget; 3] = [
+    const ALL: [CompilerTarget; 4] = [
         CompilerTarget::Js,
         CompilerTarget::WasmJs,
         CompilerTarget::WasmWasi,
+        CompilerTarget::Jvm,
     ];
 
     #[test]

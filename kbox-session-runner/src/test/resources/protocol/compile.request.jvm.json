@@ -1,0 +1,1 @@
+{"id":3,"method":"compile","params":{"target":"JVM","args":["/tmp/kbox/sources/main/main.kt","-d","/tmp/kbox/build/jvm"]}}

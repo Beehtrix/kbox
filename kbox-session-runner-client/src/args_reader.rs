@@ -21,6 +21,7 @@ fn arguments_class(target: CompilerTarget) -> &'static str {
         CompilerTarget::WasmJs | CompilerTarget::WasmWasi => {
             "org/jetbrains/kotlin/cli/common/arguments/KotlinWasmCompilerArguments"
         }
+        CompilerTarget::Jvm => "org/jetbrains/kotlin/cli/common/arguments/K2JVMCompilerArguments",
     }
 }
 
@@ -293,6 +294,7 @@ mod tests {
             class_of(CompilerTarget::WasmWasi),
             "KotlinWasmCompilerArguments"
         );
+        assert_eq!(class_of(CompilerTarget::Jvm), "K2JVMCompilerArguments");
     }
 
     #[test]
