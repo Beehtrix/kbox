@@ -101,6 +101,35 @@ pub fn path_to_str(path: &Path) -> Result<&str, Error> {
         .ok_or_else(|| anyhow!("Path is not valid UTF-8: {}", path.display()))
 }
 
+/// Canonicalizes `path` without the `\\?\` verbatim prefix Windows adds.
+///
+/// The result is safe to pass to external processes (the JVM, Node.js), which
+/// reject verbatim paths. Symlinks are resolved on every platform, so a run
+/// directory behind a symlink (macOS `$TMPDIR`) reaches the compiler under one
+/// stable path. `\\?\UNC\` paths are returned unchanged.
+///
+/// # Errors
+///
+/// Returns the underlying I/O error when the path cannot be resolved, for
+/// example because it does not exist.
+pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(path).map(|canonical| strip_verbatim_prefix(&canonical))
+}
+
+/// Removes the `\\?\` verbatim prefix that `canonicalize` adds on Windows.
+///
+/// `\\?\C:\a` becomes `C:\a`, which external tools accept as an argument.
+/// `\\?\UNC\` paths and paths without the prefix are returned unchanged.
+pub(crate) fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    if let Some(rest) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(rest);
+    }
+
+    path.to_path_buf()
+}
+
 pub fn clean_directory(dir: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -265,6 +294,22 @@ mod tests {
             .to_string_lossy()
             .to_string();
         assert_eq!(tree.name(), expected);
+    }
+
+    #[test]
+    fn verbatim_prefix_is_stripped_only_for_drive_paths() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\C:\run\out")),
+            PathBuf::from(r"C:\run\out")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\UNC\server\share\out")),
+            PathBuf::from(r"\\?\UNC\server\share\out")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"C:\run\out")),
+            PathBuf::from(r"C:\run\out")
+        );
     }
 
     #[test]

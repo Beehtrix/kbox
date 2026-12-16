@@ -4,6 +4,7 @@ use crate::env::{
     KBOX_COMPILERS_DIR, KBOX_LOG, KBOX_SELECTED_COMPILER_TARGET_FILE,
     KBOX_SELECTED_COMPILER_VERSION_FILE, KBOX_SESSION_RUNNER_LOG, KBOX_SNIPPET_FILE,
 };
+use crate::fs::strip_verbatim_prefix;
 
 /// Returns the base directory for kbox data (cache, logs, etc.).
 ///
@@ -80,20 +81,6 @@ pub fn current_exe_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
     exe.parent().map(strip_verbatim_prefix)
-}
-
-/// Removes the `\\?\` verbatim prefix that `canonicalize` adds on Windows.
-///
-/// `\\?\C:\a` becomes `C:\a`, which `cmd.exe` and the Gradle `.bat` launcher accept.
-/// `\\?\UNC\` paths and paths without the prefix are returned unchanged.
-fn strip_verbatim_prefix(path: &Path) -> PathBuf {
-    if let Some(rest) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
-        && rest.as_bytes().get(1) == Some(&b':')
-    {
-        return PathBuf::from(rest);
-    }
-
-    path.to_path_buf()
 }
 
 /// Returns the session-runner `bin` directories for packaged layouts, in lookup order:
