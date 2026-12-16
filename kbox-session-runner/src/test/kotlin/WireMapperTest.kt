@@ -13,6 +13,7 @@ class WireMapperTest {
     @Test
     fun testTargetMapping() {
         assertEquals(CompilerTarget.JS, WireTarget.Js.toDomain())
+        assertEquals(CompilerTarget.WASM, WireTarget.Wasm.toDomain())
     }
 
     @Test

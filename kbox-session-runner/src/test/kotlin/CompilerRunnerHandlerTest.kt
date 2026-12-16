@@ -1,7 +1,7 @@
 package dev.kbox.session.runner
 
 import dev.kbox.session.runner.assumeLocalKotlinDist
-import dev.kbox.session.runner.createLocalSnapshotJsCompiler
+import dev.kbox.session.runner.createLocalSnapshotCompiler
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
@@ -20,7 +20,7 @@ class CompilerRunnerHandlerTest {
             val source = tempDir.resolve("main.kt").apply { writeText("fun main() {}") }
             val outDir = tempDir.resolve("out")
 
-            createLocalSnapshotJsCompiler(dist.kotlincJarFiles).use { facade ->
+            createLocalSnapshotCompiler(dist.kotlincJarFiles).use { facade ->
                 val result = CompilerRunnerHandler(facade, router).compile(
                     CompileParams(
                         target = WireTarget.Js,

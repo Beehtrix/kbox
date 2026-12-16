@@ -12,6 +12,9 @@ import kotlinx.serialization.SerialName
 enum class WireTarget(val string: String) {
 	@SerialName("JS")
 	Js("JS"),
+	/// Both wasm-js and wasm-wasi: the `-Xwasm-target` arg picks one.
+	@SerialName("WASM")
+	Wasm("WASM"),
 }
 
 /// Params of the `compile` method: one compiler invocation.

@@ -1,7 +1,7 @@
 package dev.kbox.session.runner.compiler
 
 import dev.kbox.session.runner.assumeLocalKotlinDist
-import dev.kbox.session.runner.createLocalSnapshotJsCompiler
+import dev.kbox.session.runner.createLocalSnapshotCompiler
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,12 +10,12 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class KotlinJsCompilerFacadeTest {
+class KotlinCompilerFacadeTest {
     @Test
     fun testCompileErrorsCollected() {
         val dist = assumeLocalKotlinDist()
 
-        createLocalSnapshotJsCompiler(dist.kotlincJarFiles).use { compiler ->
+        createLocalSnapshotCompiler(dist.kotlincJarFiles).use { compiler ->
             val tempDir = kotlin.io.path.createTempDirectory("kbox-test-errors").toFile()
             try {
                 val testFile = File(tempDir, "test.kt")
@@ -34,7 +34,7 @@ class KotlinJsCompilerFacadeTest {
                     "-ir-output-name",
                     testFile.nameWithoutExtension
                 )
-                val result = compiler.compile(args)
+                val result = compiler.compile(CompilerTarget.JS, args)
 
                 assertEquals(COMPILATION_ERROR, result.exitCode)
                 assertTrue(result.diagnostics.isNotEmpty())
@@ -58,7 +58,7 @@ class KotlinJsCompilerFacadeTest {
     fun testCompileSuccess() {
         val dist = assumeLocalKotlinDist()
 
-        createLocalSnapshotJsCompiler(dist.kotlincJarFiles).use { compiler ->
+        createLocalSnapshotCompiler(dist.kotlincJarFiles).use { compiler ->
             val tempDir = kotlin.io.path.createTempDirectory("kbox-test-success").toFile()
             try {
                 val testFile = File(tempDir, "test.kt")
@@ -77,7 +77,7 @@ class KotlinJsCompilerFacadeTest {
                     "-ir-output-name",
                     testFile.nameWithoutExtension
                 )
-                val result = compiler.compile(args)
+                val result = compiler.compile(CompilerTarget.JS, args)
 
                 assertEquals(OK, result.exitCode)
                 assertFalse(result.diagnostics.any { it.severity.isError })
@@ -91,7 +91,7 @@ class KotlinJsCompilerFacadeTest {
     fun testCompileWarningsCollected() {
         val dist = assumeLocalKotlinDist()
 
-        createLocalSnapshotJsCompiler(dist.kotlincJarFiles).use { compiler ->
+        createLocalSnapshotCompiler(dist.kotlincJarFiles).use { compiler ->
             val tempDir = kotlin.io.path.createTempDirectory("kbox-test-warnings").toFile()
             try {
                 val testFile = File(tempDir, "test.kt")
@@ -110,7 +110,7 @@ class KotlinJsCompilerFacadeTest {
                     "-ir-output-name",
                     testFile.nameWithoutExtension
                 )
-                val result = compiler.compile(args)
+                val result = compiler.compile(CompilerTarget.JS, args)
 
                 println("Diagnostics for deprecated call: ${result.diagnostics}")
                 assertEquals(OK, result.exitCode)
@@ -129,10 +129,56 @@ class KotlinJsCompilerFacadeTest {
     fun testInvalidArgumentsDiagnostics() {
         val dist = assumeLocalKotlinDist()
 
-        createLocalSnapshotJsCompiler(dist.kotlincJarFiles).use { compiler ->
-            val result = compiler.compile(listOf("-non-existent-compiler-argument-12345"))
+        createLocalSnapshotCompiler(dist.kotlincJarFiles).use { compiler ->
+            val result = compiler.compile(CompilerTarget.JS, listOf("-non-existent-compiler-argument-12345"))
             assertNotEquals(OK, result.exitCode)
             assertTrue(result.diagnostics.any { it.severity.isError })
+        }
+    }
+
+    @Test
+    fun testWasmCompilesToKlib() {
+        val dist = assumeLocalKotlinDist()
+
+        createLocalSnapshotCompiler(dist.kotlincJarFiles).use { compiler ->
+            val tempDir = kotlin.io.path.createTempDirectory("kbox-test-wasm").toFile()
+            try {
+                val testFile = File(tempDir, "main.kt").apply { writeText("fun main() { println(\"hello\") }") }
+                val outDir = File(tempDir, "out")
+
+                val result = compiler.compile(
+                    CompilerTarget.WASM,
+                    listOf(
+                        testFile.absolutePath,
+                        "-Xir-produce-klib-file",
+                        "-libraries",
+                        dist.wasmJsStdlibFile.absolutePath,
+                        "-ir-output-dir",
+                        outDir.absolutePath,
+                        "-ir-output-name",
+                        "main"
+                    )
+                )
+
+                assertEquals(OK, result.exitCode, result.diagnostics.toString())
+                assertTrue(File(outDir, "main.klib").isFile)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun testTargetsShareOneFacade() {
+        val dist = assumeLocalKotlinDist()
+
+        createLocalSnapshotCompiler(dist.kotlincJarFiles).use { compiler ->
+            val bad = listOf("-non-existent-compiler-argument-12345")
+            for (target in CompilerTarget.entries) {
+                val result = compiler.compile(target, bad)
+                assertNotEquals(OK, result.exitCode, "$target")
+                assertTrue(result.diagnostics.any { it.severity.isError }, "$target")
+            }
         }
     }
 

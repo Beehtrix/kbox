@@ -3,7 +3,7 @@ use std::rc::Rc;
 use crate::AppState;
 use crate::args_editor::ArgsEditor;
 use crate::commands::{CommandDispatcher, CompileAndRunCommand, CompileCommand};
-use crate::compiler_args::{parse_args, stage_label};
+use crate::compiler_args::{all_stages, parse_args, stage_label, target_stages};
 use crate::log_panel::LogPanel;
 use crate::model::compiler_catalog::CompilerCatalogEvent;
 use crate::model::session::{SessionEvent, SessionKind, SessionStage, SessionState};
@@ -27,7 +27,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 use kbox_core::snippet::{load_last_snippet, save_last_snippet};
-use kbox_core::{JsCompiler, js_pipeline};
+use kbox_core::{CompilerPhase, js_pipeline};
 use std::collections::BTreeMap;
 
 /// Key context of the dock region; dock actions are bound only inside it.
@@ -75,7 +75,7 @@ pub struct Workspace {
     source: Entity<SourceEditorPanel>,
     /// Per-stage compiler args editors, keyed by pipeline stage. The editor
     /// text is the session's args: it survives popup reopen, discarded on exit.
-    args_editors: BTreeMap<JsCompiler, Entity<ArgsEditor>>,
+    args_editors: BTreeMap<CompilerPhase, Entity<ArgsEditor>>,
     compiler_selector: Entity<CompilerSelector>,
     target_selector: Entity<TargetSelector>,
     status_line: Entity<StatusLine>,
@@ -101,9 +101,8 @@ impl Workspace {
         let source = cx.new(|cx| SourceEditorPanel::new(initial_snippet, window, cx));
         let source_panel = panel_handle(source.clone());
 
-        let args_editors = js_pipeline()
-            .iter()
-            .map(|stage| (*stage, cx.new(|cx| ArgsEditor::new(window, cx))))
+        let args_editors = all_stages()
+            .map(|stage| (stage, cx.new(|cx| ArgsEditor::new(window, cx))))
             .collect();
         let compiler_selector = cx.new(|cx| CompilerSelector::new(window, cx));
         let target_selector = cx.new(TargetSelector::new);
@@ -334,7 +333,17 @@ impl Workspace {
         if busy {
             return trigger.into_any_element();
         }
-        let first_stage = js_pipeline().first().expect("pipeline has stages");
+        let stages = target_stages(
+            AppState::global(cx)
+                .compiler
+                .read(cx)
+                .selected_target()
+                .copied(),
+        );
+        let first_stage = stages
+            .first()
+            .or_else(|| js_pipeline().first())
+            .expect("pipeline has stages");
         let focus_handle = self.args_editors[first_stage]
             .read(cx)
             .focus_handle(cx)
@@ -342,21 +351,20 @@ impl Workspace {
         Popover::new("compiler-args")
             .trigger(trigger)
             .track_focus(&focus_handle)
-            .child(self.compiler_args_popup())
+            .child(self.compiler_args_popup(stages))
             .into_any_element()
     }
 
-    /// The popover content: one args editor section per pipeline stage.
-    fn compiler_args_popup(&self) -> impl IntoElement {
-        v_flex().gap_2().w(px(340.)).children(
-            js_pipeline()
-                .iter()
-                .map(|stage| self.stage_args_editor(stage)),
-        )
+    /// The popover content: one args editor section per stage of the selected target's pipeline.
+    fn compiler_args_popup(&self, stages: &[CompilerPhase]) -> impl IntoElement {
+        v_flex()
+            .gap_2()
+            .w(px(340.))
+            .children(stages.iter().map(|stage| self.stage_args_editor(stage)))
     }
 
     /// One labeled textarea editing a stage's args.
-    fn stage_args_editor(&self, stage: &JsCompiler) -> impl IntoElement {
+    fn stage_args_editor(&self, stage: &CompilerPhase) -> impl IntoElement {
         v_flex()
             .gap_1()
             .child(stage_label(*stage))

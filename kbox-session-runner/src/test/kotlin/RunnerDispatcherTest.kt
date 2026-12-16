@@ -58,6 +58,20 @@ class RunnerDispatcherTest {
     }
 
     @Test
+    fun testTargetIsPassedToHandler() {
+        for ((name, target) in listOf(
+            "compile.request.wasm.json" to WireTarget.Wasm
+        )) {
+            val request = RunnerJson.decodeFromString<RequestEnvelope>(sample(name))
+            val handler = FakeHandler(CompileResult(0, emptyList(), "", 0u))
+
+            RunnerDispatcher(handler).dispatch(request)
+
+            assertEquals(target, assertNotNull(handler.received).target)
+        }
+    }
+
+    @Test
     fun testHandlerFailureBecomesErrorReply() {
         val request = RunnerJson.decodeFromString<RequestEnvelope>(sample("compile.request.json"))
         val dispatcher = RunnerDispatcher(FailingHandler(RuntimeException("Compilation execution failed: boom")))

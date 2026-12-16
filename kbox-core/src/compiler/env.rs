@@ -3,21 +3,41 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Error, anyhow};
 
+use super::version::KotlinVersion;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompilerEnvironment {
     jar_files: Vec<PathBuf>,
     js_stdlib_file: PathBuf,
+    /// `None` for compilers before 2.4.0, which don't ship it.
+    wasm_js_stdlib_file: Option<PathBuf>,
+    /// `None` for compilers before 2.4.20, which don't ship it.
+    wasm_wasi_stdlib_file: Option<PathBuf>,
     build_version: Option<String>,
 }
 
 impl CompilerEnvironment {
     #[cfg(test)]
-    pub(crate) fn new(jar_files: Vec<PathBuf>, js_stdlib_file: PathBuf) -> Self {
+    pub(crate) fn new(
+        jar_files: Vec<PathBuf>,
+        js_stdlib_file: PathBuf,
+        wasm_js_stdlib_file: PathBuf,
+        wasm_wasi_stdlib_file: PathBuf,
+    ) -> Self {
         Self {
             jar_files,
             js_stdlib_file,
+            wasm_js_stdlib_file: Some(wasm_js_stdlib_file),
+            wasm_wasi_stdlib_file: Some(wasm_wasi_stdlib_file),
             build_version: None,
         }
+    }
+
+    /// Returns this environment with `build` as its `build.txt` version.
+    #[cfg(test)]
+    pub(crate) fn with_build_version(mut self, build: &str) -> Self {
+        self.build_version = Some(build.to_string());
+        self
     }
 
     pub fn jar_files(&self) -> &[PathBuf] {
@@ -28,8 +48,25 @@ impl CompilerEnvironment {
         &self.js_stdlib_file
     }
 
+    /// The Kotlin/Wasm-JS stdlib, or `None` when the compiler doesn't ship it (before 2.4.0).
+    pub fn wasm_js_stdlib_file(&self) -> Option<&PathBuf> {
+        self.wasm_js_stdlib_file.as_ref()
+    }
+
+    /// The Kotlin/Wasm-WASI stdlib, or `None` when the compiler doesn't ship it (before 2.4.20).
+    pub fn wasm_wasi_stdlib_file(&self) -> Option<&PathBuf> {
+        self.wasm_wasi_stdlib_file.as_ref()
+    }
+
     pub fn build_version(&self) -> Option<&str> {
         self.build_version.as_deref()
+    }
+
+    /// The compiler version from `build.txt`, or `None` when it is missing or unparseable.
+    pub fn version(&self) -> Option<KotlinVersion> {
+        self.build_version
+            .as_deref()
+            .and_then(KotlinVersion::from_build)
     }
 
     /// The first compiler jar or Kotlin/JS stdlib file that no longer exists, if any.
@@ -65,6 +102,7 @@ impl CompilerEnvironment {
     /// Resolves a compiler distribution root, such as `<sources>/dist` or an unpacked release.
     ///
     /// The root may contain `kotlinc/lib` or `lib` with the compiler jars and the Kotlin/JS stdlib.
+    /// The Wasm stdlibs are optional: dists before 2.4.0 (Wasm-JS) and 2.4.20 (Wasm-WASI) lack them.
     pub fn from_dist(root: PathBuf) -> Result<Self, Error> {
         if !root.is_dir() {
             return Err(anyhow!(
@@ -74,13 +112,20 @@ impl CompilerEnvironment {
         }
 
         let lib = Self::resolve_lib(&root)?;
-        let js_stdlib_file = Self::resolve_js_stdlib_file(&root)?;
+        let js_stdlib_file =
+            Self::resolve_stdlib_file(&root, &["kotlin-stdlib.klib", "kotlin-stdlib-js.klib"])
+                .ok_or_else(|| anyhow!("No Kotlin/JS stdlib found"))?;
+        let wasm_js_stdlib_file = Self::resolve_stdlib_file(&root, &["kotlin-stdlib-wasm-js.klib"]);
+        let wasm_wasi_stdlib_file =
+            Self::resolve_stdlib_file(&root, &["kotlin-stdlib-wasm-wasi.klib"]);
         let jar_files = Self::resolve_jar_files(&lib)?;
         let build_version = Self::resolve_build_version(&root);
 
         Ok(CompilerEnvironment {
             jar_files,
             js_stdlib_file,
+            wasm_js_stdlib_file,
+            wasm_wasi_stdlib_file,
             build_version,
         })
     }
@@ -110,19 +155,17 @@ impl CompilerEnvironment {
         Err(anyhow!("Invalid dist directory: 'lib' folder not found"))
     }
 
-    fn resolve_js_stdlib_file(dist: &Path) -> Result<PathBuf, Error> {
-        let probing_paths = [
-            dist.join("kotlinc/lib/kotlin-stdlib.klib"),
-            dist.join("lib/kotlin-stdlib.klib"),
-            dist.join("kotlinc/lib/kotlin-stdlib-js.klib"),
-            dist.join("lib/kotlin-stdlib-js.klib"),
-        ];
-        for path in probing_paths {
-            if path.is_file() {
-                return Ok(path);
-            }
-        }
-        Err(anyhow!("No Kotlin/JS stdlib found"))
+    /// The first of `file_names` found in `kotlinc/lib`, then `lib`.
+    fn resolve_stdlib_file(dist: &Path, file_names: &[&str]) -> Option<PathBuf> {
+        file_names
+            .iter()
+            .flat_map(|name| {
+                [
+                    dist.join("kotlinc/lib").join(name),
+                    dist.join("lib").join(name),
+                ]
+            })
+            .find(|path| path.is_file())
     }
 
     fn resolve_jar_files(lib: &Path) -> Result<Vec<PathBuf>, Error> {
@@ -352,6 +395,46 @@ mod tests {
         assert_eq!(env.missing_file(), Some(stdlib.as_path()));
         fs::remove_file(&jar).expect("remove jar");
         assert_eq!(env.missing_file(), Some(jar.as_path()));
+    }
+
+    #[test]
+    fn resolves_wasm_stdlibs_when_the_dist_ships_them() {
+        let dir = tempdir().expect("tempdir");
+        let lib = dir.path().join("dist/kotlinc/lib");
+        fs::create_dir_all(&lib).expect("create lib");
+        fs::write(lib.join("kotlin-compiler.jar"), "").expect("write jar");
+        fs::write(lib.join("kotlin-stdlib-js.klib"), "").expect("write js stdlib");
+        fs::write(lib.join("kotlin-stdlib-wasm-js.klib"), "").expect("write wasm-js stdlib");
+        fs::write(lib.join("kotlin-stdlib-wasm-wasi.klib"), "").expect("write wasm-wasi stdlib");
+
+        let env = CompilerEnvironment::from_sources(dir.path().to_path_buf())
+            .expect("should resolve a 2.4.20+ layout");
+
+        assert_eq!(
+            env.wasm_js_stdlib_file(),
+            Some(&lib.join("kotlin-stdlib-wasm-js.klib"))
+        );
+        assert_eq!(
+            env.wasm_wasi_stdlib_file(),
+            Some(&lib.join("kotlin-stdlib-wasm-wasi.klib"))
+        );
+    }
+
+    #[test]
+    fn dist_without_wasm_stdlibs_still_resolves_for_js() {
+        let dir = tempdir().expect("tempdir");
+        let lib = dir.path().join("dist/kotlinc/lib");
+        fs::create_dir_all(&lib).expect("create lib");
+        fs::write(lib.join("kotlin-compiler.jar"), "").expect("write jar");
+        let stdlib = lib.join("kotlin-stdlib-js.klib");
+        fs::write(&stdlib, "").expect("write js stdlib");
+
+        let env = CompilerEnvironment::from_sources(dir.path().to_path_buf())
+            .expect("a pre-2.4 dist must still resolve");
+
+        assert_eq!(env.js_stdlib_file(), &stdlib);
+        assert_eq!(env.wasm_js_stdlib_file(), None);
+        assert_eq!(env.wasm_wasi_stdlib_file(), None);
     }
 
     #[test]

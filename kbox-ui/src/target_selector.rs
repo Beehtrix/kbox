@@ -14,7 +14,11 @@ use crate::model::CompilerModel;
 use crate::model::session::SessionState;
 
 /// The targets the selector offers, in menu order. Grows as kbox learns more targets.
-const TARGETS: &[CompilerTarget] = &[CompilerTarget::Js];
+const TARGETS: &[CompilerTarget] = &[
+    CompilerTarget::Js,
+    CompilerTarget::WasmJs,
+    CompilerTarget::WasmWasi,
+];
 
 /// The toolbar dropdown that picks the active compile target.
 pub struct TargetSelector {
@@ -86,7 +90,7 @@ impl TargetSelector {
             .collect();
         v_flex()
             .gap_0p5()
-            .w(px(96.))
+            .w(px(168.))
             .text_size(cx.theme().font_size)
             .children(rows)
     }
@@ -157,6 +161,8 @@ fn trigger_label(selected: Option<CompilerTarget>) -> SharedString {
 fn target_display_name(target: CompilerTarget) -> SharedString {
     match target {
         CompilerTarget::Js => "JS".into(),
+        CompilerTarget::WasmJs => "Wasm (JS)".into(),
+        CompilerTarget::WasmWasi => "Wasm (WASI)".into(),
     }
 }
 
@@ -211,5 +217,17 @@ mod tests {
     #[test]
     fn display_name_of_js_target_is_uppercase() {
         assert_eq!(target_display_name(CompilerTarget::Js).as_ref(), "JS");
+    }
+
+    #[test]
+    fn every_selectable_target_has_a_distinct_name() {
+        let mut names: Vec<String> = super::TARGETS
+            .iter()
+            .map(|target| target_display_name(*target).to_string())
+            .collect();
+        let count = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), count);
     }
 }

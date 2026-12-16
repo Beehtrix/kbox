@@ -4,25 +4,20 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Error, anyhow};
 
-use super::compiler::{CompileRequest, CompileResponse, CompilerExecutor, PipelineResponse};
+use super::compiler::{
+    CompileRequest, CompilerExecutor, PhaseCompileResponse, PipelineResponse, compile_klibs,
+    custom_stage_args_for,
+};
 use super::env::CompilerEnvironment;
 use super::target::CompilerTarget;
-use crate::fs::{path_to_str, prepare_dirs};
-use crate::program::{parse_program, save_program_files, topo_sort_program};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd)]
-pub enum JsCompiler {
-    JsPhase1,
-    JsPhase2,
-}
+use crate::compiler::compiler::CompilerPhase;
+use crate::fs::{canonicalize, create_directory, path_to_str, prepare_dirs};
+use crate::program::{parse_program, save_program_files};
 
 /// Stages of the Kotlin/JS pipeline, in execution order.
 ///
-/// The single source of truth for the args editors the UI renders — one per
-/// stage — and for tests. New targets add new pipeline functions; callers
-/// never hardcode the stage list.
-pub fn js_pipeline() -> &'static [JsCompiler] {
-    &[JsCompiler::JsPhase1, JsCompiler::JsPhase2]
+pub fn js_pipeline() -> &'static [CompilerPhase] {
+    &[CompilerPhase::JsPhase1, CompilerPhase::JsPhase2]
 }
 
 /// `build/js/main.mjs` if it exists, else `build/js/main.js`.
@@ -39,21 +34,16 @@ pub fn compile_js(
     compiler_env: &CompilerEnvironment,
     input_code: String,
     output_folder: &Path,
-    custom_args: &BTreeMap<JsCompiler, Vec<String>>,
+    custom_args: &BTreeMap<CompilerPhase, Vec<String>>,
 ) -> Result<PipelineResponse, Error> {
+    CompilerTarget::Js.ensure_supported(compiler_env)?;
+    create_directory(output_folder)?;
+    let output_folder = &canonicalize(output_folder)?;
     let sources_dir = &output_folder.join("sources");
     let klib_dir = output_folder.join("build/klib");
     let js_dir = &output_folder.join("build/js");
 
     prepare_dirs(&[output_folder, sources_dir, &klib_dir, js_dir])?;
-
-    #[cfg(unix)]
-    let klib_dir = klib_dir.canonicalize().map_err(|error| {
-        anyhow!(
-            "Can't canonicalize KLIB output directory '{}': {error}",
-            klib_dir.display()
-        )
-    })?;
 
     let program = parse_program(&mut input_code.as_bytes())?;
     let input_files_by_modules = save_program_files(sources_dir, &program)?;
@@ -64,91 +54,78 @@ pub fn compile_js(
         .map(|m| (m.name.as_str(), klib_dir.join(format!("{}.klib", m.name))))
         .collect();
 
-    let compile_sequence = topo_sort_program(&program)?;
+    let klib_result = compile_klibs(
+        compiler_executor,
+        compiler_env.js_stdlib_file(),
+        &program,
+        &input_files_by_modules,
+        &modules_klib_output_files,
+        |executor, module_name, klib_deps, sources| {
+            compile_js_phase1(
+                executor,
+                module_name,
+                klib_deps,
+                sources,
+                &klib_dir,
+                custom_stage_args_for(custom_args, &CompilerPhase::JsPhase1),
+            )
+        },
+    )?;
 
-    let mut klib_response: Vec<(String, CompileResponse)> = Vec::new();
-    for module_id in compile_sequence {
-        let module = program.get_module(module_id).unwrap();
-        let module_deps_files: Vec<PathBuf> = program
-            .dependencies_of(module.id)
-            .map(|d| {
-                modules_klib_output_files
-                    .get(d.name.as_str())
-                    .unwrap()
-                    .clone()
-            })
-            .collect();
-        let module_source_files = input_files_by_modules.get(&module.name).unwrap();
-
-        let module_klib_response = compile_js_phase1(
-            &mut *compiler_executor,
-            compiler_env,
-            &module.name,
-            module_deps_files.as_slice(),
-            module_source_files.as_slice(),
-            &klib_dir,
-            custom_stage_args_for(custom_args, &JsCompiler::JsPhase1),
-        )?;
-
-        let exit_code = module_klib_response.exit_code;
-        klib_response.push((module.name.clone(), module_klib_response));
-
-        if exit_code != 0 {
-            return Ok(PipelineResponse {
-                klib: klib_response,
-                js: None,
-            });
-        }
+    if let Some((_, response)) = klib_result.last()
+        && response.exit_code != 0
+    {
+        return Ok(PipelineResponse {
+            phase_1: klib_result,
+            phase_2: None,
+        });
     }
+
     let main_module = program.get_module_by_name("main").unwrap();
     let main_klib_file = modules_klib_output_files.get("main").unwrap();
-    let main_deps_files: Vec<PathBuf> = program
-        .dependencies_of(main_module.id)
-        .map(|d| {
+
+    let main_klib_deps: Vec<PathBuf> = std::iter::once(compiler_env.js_stdlib_file().to_path_buf())
+        .chain(program.dependencies_of(main_module.id).map(|d| {
             modules_klib_output_files
                 .get(d.name.as_str())
                 .unwrap()
                 .clone()
-        })
+        }))
         .collect();
 
-    let js_response = compile_js_phase2(
+    let mut js_response = compile_js_phase2(
         &mut *compiler_executor,
-        compiler_env,
         &main_module.name,
         main_klib_file,
-        &main_deps_files,
+        main_klib_deps,
         js_dir,
-        custom_stage_args_for(custom_args, &JsCompiler::JsPhase2),
+        custom_stage_args_for(custom_args, &CompilerPhase::JsPhase2),
     )?;
 
+    if js_response.exit_code == 0 {
+        js_response.artifact = js_entry_file(output_folder);
+    }
+
     Ok(PipelineResponse {
-        klib: klib_response,
-        js: Some(js_response),
+        phase_1: klib_result,
+        phase_2: Some(js_response),
     })
 }
 
 fn compile_js_phase1(
     compiler_executor: &mut impl CompilerExecutor,
-    compiler_environment: &CompilerEnvironment,
     module_name: &str,
-    module_klib_deps_files: &[PathBuf],
+    klib_deps: Vec<PathBuf>,
     module_source_files: &[PathBuf],
     klib_out_dir: &Path,
     custom_args: &[String],
-) -> Result<CompileResponse, Error> {
+) -> Result<PhaseCompileResponse, Error> {
     let klib_out_dir_str = path_to_str(klib_out_dir)?;
-    let js_stdlib = compiler_environment.js_stdlib_file().as_path();
-
-    let mut klib_deps = vec![js_stdlib];
-    for klib_dep in module_klib_deps_files {
-        klib_deps.push(klib_dep.as_path());
-    }
     let klib_deps_joined = env::join_paths(&klib_deps)?
         .into_string()
         .map_err(|bad| anyhow!("path is not valid UTF-8: {bad:?}"))?;
 
-    let mut args = Vec::with_capacity(module_source_files.len() + 7 + custom_args.len());
+    let mut args = Vec::new();
     for source in module_source_files {
         args.push(path_to_str(source)?.to_string());
     }
@@ -174,21 +151,14 @@ fn compile_js_phase1(
 
 fn compile_js_phase2(
     compiler_executor: &mut impl CompilerExecutor,
-    compiler_environment: &CompilerEnvironment,
     module_name: &str,
     module_klib_file: &Path,
-    module_klib_deps_files: &[PathBuf],
+    klib_deps: Vec<PathBuf>,
     js_out_dir: &Path,
     custom_args: &[String],
-) -> Result<CompileResponse, Error> {
-    let js_stdlib = compiler_environment.js_stdlib_file();
+) -> Result<PhaseCompileResponse, Error> {
     let klib_str = path_to_str(module_klib_file)?;
     let js_out_dir_str = path_to_str(js_out_dir)?;
-
-    let mut klib_deps = vec![js_stdlib];
-    for klib_dep in module_klib_deps_files {
-        klib_deps.push(klib_dep);
-    }
 
     let klib_deps_joined = env::join_paths(&klib_deps)?
         .into_string()
@@ -210,14 +180,6 @@ fn compile_js_phase2(
         compiler_target: CompilerTarget::Js,
         args,
     })
-}
-
-/// The user's args for `stage`, or none when the map has no entry.
-fn custom_stage_args_for<'a>(
-    custom_args: &'a BTreeMap<JsCompiler, Vec<String>>,
-    stage: &JsCompiler,
-) -> &'a [String] {
-    custom_args.get(stage).map_or(&[], Vec::as_slice)
 }
 
 #[cfg(test)]
@@ -243,15 +205,50 @@ mod tests {
     }
 
     impl CompilerExecutor for FakeExecutor {
-        fn compile(&mut self, request: CompileRequest) -> Result<CompileResponse, Error> {
+        fn compile(&mut self, request: CompileRequest) -> Result<PhaseCompileResponse, Error> {
             let mut requests = self.requests.lock().unwrap();
             let exit_code = self.exit_codes.get(requests.len()).copied().unwrap_or(0);
             requests.push(request);
-            Ok(CompileResponse {
+            Ok(PhaseCompileResponse {
                 exit_code,
                 diagnostics: vec![],
                 stdout: String::new(),
                 time_ms: 0,
+                artifact: None,
+            })
+        }
+    }
+
+    /// Fake backend that also writes the file each request would produce: `<-ir-output-name>.<ext>`
+    /// in `-ir-output-dir`, with `ext` = `klib` for phase 1 and `phase2_ext` for phase 2.
+    struct WritingExecutor {
+        phase2_ext: &'static str,
+    }
+
+    impl CompilerExecutor for WritingExecutor {
+        fn compile(&mut self, request: CompileRequest) -> Result<PhaseCompileResponse, Error> {
+            let value_of = |flag: &str| {
+                let ix = request.args.iter().position(|arg| arg == flag).unwrap();
+                request.args[ix + 1].clone()
+            };
+            let ext = if request
+                .args
+                .iter()
+                .any(|arg| arg == "-Xir-produce-klib-file")
+            {
+                "klib"
+            } else {
+                self.phase2_ext
+            };
+            let file = PathBuf::from(value_of("-ir-output-dir"))
+                .join(format!("{}.{ext}", value_of("-ir-output-name")));
+            fs::write(&file, "").unwrap();
+            Ok(PhaseCompileResponse {
+                exit_code: 0,
+                diagnostics: vec![],
+                stdout: String::new(),
+                time_ms: 0,
+                artifact: None,
             })
         }
     }
@@ -263,19 +260,18 @@ mod tests {
                 PathBuf::from("/kotlinc/lib/kotlin-stdlib.jar"),
             ],
             PathBuf::from("/kotlinc/lib/kotlin-stdlib.klib"),
+            PathBuf::from("/kotlinc/lib/kotlin-stdlib-wasm-js.klib"),
+            PathBuf::from("/kotlinc/lib/kotlin-stdlib-wasm-wasi.klib"),
         )
     }
 
+    /// The run directory as `compile_js` hands it to the compiler: canonical.
+    fn expected_output_dir(output_folder: &Path) -> PathBuf {
+        canonicalize(output_folder).expect("canonical output directory")
+    }
+
     fn expected_klib_dir(output_folder: &Path) -> PathBuf {
-        let klib_dir = output_folder.join("build/klib");
-        #[cfg(unix)]
-        {
-            klib_dir.canonicalize().expect("canonical klib directory")
-        }
-        #[cfg(not(unix))]
-        {
-            klib_dir
-        }
+        expected_output_dir(output_folder).join("build/klib")
     }
 
     #[test]
@@ -294,13 +290,14 @@ mod tests {
         )
         .expect("pipeline should succeed");
 
-        assert_eq!(response.klib[0].1.exit_code, 0);
-        assert!(response.js.is_some());
+        assert_eq!(response.phase_1[0].1.exit_code, 0);
+        assert!(response.phase_2.is_some());
 
-        let main_kt = out.join("sources/main/main.kt");
+        let out_dir = expected_output_dir(out);
+        let main_kt = out_dir.join("sources/main/main.kt");
         let klib_dir = expected_klib_dir(out);
         let main_klib_file = klib_dir.join("main.klib");
-        let js_dir = out.join("build/js");
+        let js_dir = out_dir.join("build/js");
         let expected_phase2_libraries = env.js_stdlib_file().to_string_lossy().to_string();
 
         let requests = executor.requests.lock().unwrap();
@@ -381,8 +378,8 @@ mod tests {
         let env = test_compiler_env();
         let mut executor = FakeExecutor::new(&[0, 0]);
         let mut custom_args = BTreeMap::new();
-        custom_args.insert(JsCompiler::JsPhase1, vec!["-nowarn".to_string()]);
-        custom_args.insert(JsCompiler::JsPhase2, vec!["-Xjs-strict".to_string()]);
+        custom_args.insert(CompilerPhase::JsPhase1, vec!["-nowarn".to_string()]);
+        custom_args.insert(CompilerPhase::JsPhase2, vec!["-Xjs-strict".to_string()]);
 
         let response = compile_js(
             &mut executor,
@@ -393,12 +390,13 @@ mod tests {
         )
         .expect("pipeline should succeed");
 
-        assert_eq!(response.klib[0].1.exit_code, 0);
+        assert_eq!(response.phase_1[0].1.exit_code, 0);
 
-        let main_kt = out.join("sources/main/main.kt");
+        let out_dir = expected_output_dir(out);
+        let main_kt = out_dir.join("sources/main/main.kt");
         let klib_dir = expected_klib_dir(out);
         let main_klib_file = klib_dir.join("main.klib");
-        let js_dir = out.join("build/js");
+        let js_dir = out_dir.join("build/js");
         let expected_phase2_libraries = env.js_stdlib_file().to_string_lossy().to_string();
 
         let requests = executor.requests.lock().unwrap();
@@ -445,8 +443,9 @@ mod tests {
         compile_js(&mut executor, &env, code.to_string(), out, &BTreeMap::new())
             .expect("pipeline should succeed");
 
-        let a_kt = out.join("sources/main/a.kt");
-        let b_kt = out.join("sources/main/b.kt");
+        let out_dir = expected_output_dir(out);
+        let a_kt = out_dir.join("sources/main/a.kt");
+        let b_kt = out_dir.join("sources/main/b.kt");
         let klib_dir = expected_klib_dir(out);
 
         let requests = executor.requests.lock().unwrap();
@@ -569,12 +568,12 @@ fun main() { println(square(answer)) }
         let response = compile_js(&mut executor, &env, code.to_string(), out, &BTreeMap::new())
             .expect("pipeline itself should not fail");
 
-        assert_eq!(response.klib.len(), 2);
-        assert_eq!(response.klib[0].0, "utils");
-        assert_eq!(response.klib[0].1.exit_code, 0);
-        assert_eq!(response.klib[1].0, "math");
-        assert_eq!(response.klib[1].1.exit_code, 1);
-        assert!(response.js.is_none());
+        assert_eq!(response.phase_1.len(), 2);
+        assert_eq!(response.phase_1[0].0, "utils");
+        assert_eq!(response.phase_1[0].1.exit_code, 0);
+        assert_eq!(response.phase_1[1].0, "math");
+        assert_eq!(response.phase_1[1].1.exit_code, 1);
+        assert!(response.phase_2.is_none());
 
         // The failed module's dependants never reach the compiler.
         let requests = executor.requests.lock().unwrap();
@@ -582,8 +581,75 @@ fun main() { println(square(answer)) }
     }
 
     #[test]
+    fn test_pipeline_reports_klib_and_entry_file_artifacts() {
+        let dir = tempdir().expect("tempdir");
+        let env = test_compiler_env();
+        let mut executor = WritingExecutor { phase2_ext: "mjs" };
+
+        let response = compile_js(
+            &mut executor,
+            &env,
+            "fun main() {}".to_string(),
+            dir.path(),
+            &BTreeMap::new(),
+        )
+        .expect("pipeline should succeed");
+
+        let out_dir = expected_output_dir(dir.path());
+        assert_eq!(
+            response.phase_1[0].1.artifact,
+            Some(out_dir.join("build/klib/main.klib"))
+        );
+        assert_eq!(
+            response.phase_2.expect("js stage ran").artifact,
+            Some(out_dir.join("build/js/main.mjs"))
+        );
+    }
+
+    #[test]
+    fn test_failed_phase_has_no_artifact() {
+        let dir = tempdir().expect("tempdir");
+        let env = test_compiler_env();
+        let mut executor = FakeExecutor::new(&[1]);
+
+        let response = compile_js(
+            &mut executor,
+            &env,
+            "fun main( {".to_string(),
+            dir.path(),
+            &BTreeMap::new(),
+        )
+        .expect("pipeline itself should not fail");
+
+        assert_eq!(response.phase_1[0].1.artifact, None);
+    }
+
+    #[test]
+    fn test_pipeline_rejects_a_compiler_below_the_supported_range() {
+        let dir = tempdir().expect("tempdir");
+        let env = test_compiler_env().with_build_version("1.9.24-release-822");
+        let mut executor = FakeExecutor::new(&[]);
+
+        let error = compile_js(
+            &mut executor,
+            &env,
+            "fun main() {}".to_string(),
+            dir.path(),
+            &BTreeMap::new(),
+        )
+        .expect_err("an unsupported compiler must fail the pipeline");
+
+        assert!(error.to_string().contains("kbox supports"), "{error}");
+        assert!(executor.requests.lock().unwrap().is_empty());
+        assert!(!dir.path().join("sources").exists());
+    }
+
+    #[test]
     fn js_pipeline_lists_the_js_stages_in_execution_order() {
-        assert_eq!(js_pipeline(), &[JsCompiler::JsPhase1, JsCompiler::JsPhase2]);
+        assert_eq!(
+            js_pipeline(),
+            &[CompilerPhase::JsPhase1, CompilerPhase::JsPhase2]
+        );
     }
 
     #[test]
@@ -630,8 +696,8 @@ fun main() { println(square(answer)) }
         )
         .expect("pipeline itself should not fail");
 
-        assert_eq!(response.klib[0].1.exit_code, 1);
-        assert!(response.js.is_none());
+        assert_eq!(response.phase_1[0].1.exit_code, 1);
+        assert!(response.phase_2.is_none());
         let requests = executor.requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].compiler_target, CompilerTarget::Js);

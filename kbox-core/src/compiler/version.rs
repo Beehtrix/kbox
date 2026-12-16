@@ -21,6 +21,28 @@ impl KotlinVersion {
         version.build.is_empty().then_some(Self(version))
     }
 
+    /// Parses a `build.txt` version such as `2.3.21-release-298`, dropping the release build number.
+    ///
+    /// Snapshot builds keep their label: `2.5.255-SNAPSHOT`.
+    pub fn from_build(build: &str) -> Option<Self> {
+        /// Separates a release version from its build number in `build.txt`.
+        const RELEASE_BUILD_SEPARATOR: &str = "-release-";
+
+        let build = build.trim();
+        let version = match build.rsplit_once(RELEASE_BUILD_SEPARATOR) {
+            Some((version, number)) if number.bytes().all(|b| b.is_ascii_digit()) => version,
+            _ => build,
+        };
+        Self::parse(version)
+    }
+
+    /// Returns `true` when `major.minor.patch` is at least `min`, ignoring pre-release labels.
+    ///
+    /// `2.4.0-RC` counts as 2.4.0: release candidates ship the same artifacts as the release.
+    pub fn is_at_least(&self, min: (u64, u64, u64)) -> bool {
+        (self.0.major, self.0.minor, self.0.patch) >= min
+    }
+
     /// Returns `true` for versions 2.0 and newer, the minimum supported by kbox.
     pub fn is_supported(&self) -> bool {
         self.0.major >= 2
@@ -87,6 +109,27 @@ mod tests {
         assert_eq!(version("2.2.0-RC2").to_string(), "2.2.0-RC2");
         assert!(version("2.2.0-RC2").is_prerelease());
         assert!(!version("2.2.0").is_prerelease());
+    }
+
+    #[test]
+    fn from_build_drops_only_the_release_build_number() {
+        let parse = |s| KotlinVersion::from_build(s).map(|v| v.to_string());
+        assert_eq!(parse("2.3.21-release-298").as_deref(), Some("2.3.21"));
+        assert_eq!(parse("2.3.0-RC2-release-327").as_deref(), Some("2.3.0-RC2"));
+        assert_eq!(parse("2.2.0\n").as_deref(), Some("2.2.0"));
+        assert_eq!(
+            parse("2.5.255-SNAPSHOT").as_deref(),
+            Some("2.5.255-SNAPSHOT")
+        );
+    }
+
+    #[test]
+    fn is_at_least_ignores_prerelease_labels() {
+        assert!(version("2.4.20").is_at_least((2, 4, 20)));
+        assert!(version("2.4.20-RC").is_at_least((2, 4, 20)));
+        assert!(version("2.5.255-SNAPSHOT").is_at_least((2, 4, 20)));
+        assert!(!version("2.4.10").is_at_least((2, 4, 20)));
+        assert!(!version("1.9.24").is_at_least((2, 0, 0)));
     }
 
     #[test]

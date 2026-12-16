@@ -1,19 +1,19 @@
 use std::collections::BTreeMap;
 
-use anyhow::{Error, anyhow};
+use anyhow::Error;
 use async_trait::async_trait;
 use gpui_kit::AsyncApp;
-use kbox_core::{JsCompiler, js_entry_file};
+use kbox_core::CompilerPhase;
 
 use super::Command;
 use super::compile_command::{CompileOutcome, compile_snippet};
 use crate::AppState;
 use crate::model::session::SessionKind;
 
-/// Compiles Kotlin/JS, then hands the entry file to the session to run independently.
+/// Compiles the snippet, then hands the entry file to the session to run independently.
 pub struct CompileAndRunCommand {
     pub code: String,
-    pub args: BTreeMap<JsCompiler, Vec<String>>,
+    pub args: BTreeMap<CompilerPhase, Vec<String>>,
 }
 
 #[async_trait(?Send)]
@@ -27,18 +27,9 @@ impl Command for CompileAndRunCommand {
         };
 
         let result = match compile_snippet(self.code.clone(), self.args.clone(), cancel, cx).await {
-            Ok(CompileOutcome::Succeeded(output_dir)) => {
-                if let Some(entry) = js_entry_file(&output_dir) {
-                    session.update(cx, |session, cx| session.start_run(&entry, cx));
-                    return Ok(());
-                }
-                let error = anyhow!(
-                    "Compilation did not produce main.mjs or main.js in '{}'.",
-                    output_dir.join("build/js").display()
-                );
-                let logs = cx.read_global(|state: &AppState, _| state.logs.clone());
-                logs.update(cx, |logs, cx| logs.error(error.to_string(), cx));
-                Err(error)
+            Ok(CompileOutcome::Succeeded(artifact)) => {
+                session.update(cx, |session, cx| session.start_run(&artifact, cx));
+                return Ok(());
             }
             result => result.map(|_| ()),
         };

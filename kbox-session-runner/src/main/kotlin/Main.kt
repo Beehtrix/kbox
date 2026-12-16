@@ -3,7 +3,7 @@ package dev.kbox.session.runner
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
-import dev.kbox.session.runner.compiler.KotlinJsCompilerFacade
+import dev.kbox.session.runner.compiler.KotlinCompilerFacade
 import dev.kbox.session.runner.CompilerRunnerHandler
 import dev.kbox.session.runner.RunnerDispatcher
 import dev.kbox.session.runner.RunnerLoop
@@ -36,7 +36,7 @@ class SessionRunnerCli(
             exitProcess(1)
         }
         val facade = try {
-            KotlinJsCompilerFacade(jars.map { it.toURI().toURL() }.toTypedArray())
+            KotlinCompilerFacade(jars.map { it.toURI().toURL() }.toTypedArray())
         } catch (e: Exception) {
             System.err.println("Failed to create the compiler facade: ${e.message ?: e.javaClass.name}")
             exitProcess(1)

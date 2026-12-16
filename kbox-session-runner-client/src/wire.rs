@@ -31,8 +31,8 @@
 //!   `id, result, error`.
 
 use kbox_core::compiler::{
-    CompileRequest, CompileResponse, CompilerDiagnostic, CompilerTarget, DiagnosticLocation,
-    DiagnosticSeverity,
+    CompileRequest, CompilerDiagnostic, CompilerTarget, DiagnosticLocation, DiagnosticSeverity,
+    PhaseCompileResponse,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -108,6 +108,9 @@ pub struct WireLocation {
 pub enum WireTarget {
     #[serde(rename = "JS")]
     Js,
+    /// Both wasm-js and wasm-wasi: the `-Xwasm-target` arg picks one.
+    #[serde(rename = "WASM")]
+    Wasm,
 }
 
 /// Mirrors the runner's `compiler/DiagnosticSeverity.kt`.
@@ -168,6 +171,7 @@ impl From<&CompileRequest> for CompileParams {
         Self {
             target: match request.compiler_target {
                 CompilerTarget::Js => WireTarget::Js,
+                CompilerTarget::WasmJs | CompilerTarget::WasmWasi => WireTarget::Wasm,
             },
             args: request.args.clone(),
         }
@@ -216,7 +220,7 @@ impl From<WireDiagnostic> for CompilerDiagnostic {
     }
 }
 
-impl From<CompileResult> for CompileResponse {
+impl From<CompileResult> for PhaseCompileResponse {
     fn from(result: CompileResult) -> Self {
         Self {
             exit_code: result.exit_code,
@@ -227,6 +231,7 @@ impl From<CompileResult> for CompileResponse {
                 .collect(),
             stdout: result.stdout,
             time_ms: i64::from(result.time_ms),
+            artifact: None,
         }
     }
 }
@@ -237,6 +242,9 @@ mod tests {
 
     const REQUEST: &str =
         include_str!("../../kbox-session-runner/src/test/resources/protocol/compile.request.json");
+    const WASM_REQUEST: &str = include_str!(
+        "../../kbox-session-runner/src/test/resources/protocol/compile.request.wasm.json"
+    );
     const RESULT: &str =
         include_str!("../../kbox-session-runner/src/test/resources/protocol/compile.result.json");
     const ERROR: &str =
@@ -268,6 +276,17 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&request).expect("encode request"),
             REQUEST.trim_end()
+        );
+    }
+
+    #[test]
+    fn wasm_request_decodes_and_round_trips() {
+        let request: RequestEnvelope<CompileParams> =
+            serde_json::from_str(WASM_REQUEST.trim_end()).expect("decode request");
+        assert_eq!(request.params.target, WireTarget::Wasm);
+        assert_eq!(
+            serde_json::to_string(&request).expect("encode request"),
+            WASM_REQUEST.trim_end()
         );
     }
 
@@ -366,6 +385,22 @@ mod tests {
     }
 
     #[test]
+    fn compiler_targets_map_into_wire_targets() {
+        let pairs = [
+            (CompilerTarget::Js, WireTarget::Js),
+            (CompilerTarget::WasmJs, WireTarget::Wasm),
+            (CompilerTarget::WasmWasi, WireTarget::Wasm),
+        ];
+        for (compiler_target, wire) in pairs {
+            let request = CompileRequest {
+                compiler_target,
+                args: vec![],
+            };
+            assert_eq!(CompileParams::from(&request).target, wire);
+        }
+    }
+
+    #[test]
     fn severities_map_one_to_one() {
         let pairs = [
             (WireSeverity::Info, DiagnosticSeverity::Info),
@@ -410,7 +445,7 @@ mod tests {
         let wire = reply.result.expect("result");
         let wire_diagnostics = wire.diagnostics.clone();
 
-        let response = CompileResponse::from(wire);
+        let response = PhaseCompileResponse::from(wire);
 
         assert_eq!(response.exit_code, 1);
         assert_eq!(response.time_ms, 120_i64);

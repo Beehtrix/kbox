@@ -1,6 +1,6 @@
 package dev.kbox.session.runner
 
-import dev.kbox.session.runner.compiler.KotlinJsCompilerFacade
+import dev.kbox.session.runner.compiler.KotlinCompilerFacade
 import org.junit.jupiter.api.Assumptions
 import java.io.File
 
@@ -32,6 +32,11 @@ class TestKotlinDist(val rootDir: File) {
         ).firstOrNull { it.isFile }
             ?: error("No Kotlin/JS stdlib found under $distDir. Make sure you built the compiler bundle via ./gradlew dist.")
     }
+
+    val wasmJsStdlibFile: File by lazy {
+        File(libDir, "kotlin-stdlib-wasm-js.klib").takeIf { it.isFile }
+            ?: error("No Kotlin/Wasm stdlib found in $libDir. Make sure you built the compiler bundle via ./gradlew dist.")
+    }
 }
 
 private val defaultLocalMonorepoDir = File("/Users/seclerp/Work/kotlin/kotlin-swc-box-tests")
@@ -54,6 +59,6 @@ fun assumeLocalKotlinDist(monorepoDir: File = defaultLocalMonorepoDir): TestKotl
     return dist
 }
 
-fun createLocalSnapshotJsCompiler(jarFiles: List<File>): KotlinJsCompilerFacade {
-    return KotlinJsCompilerFacade(jarFiles.map { it.toURI().toURL() }.toTypedArray())
+fun createLocalSnapshotCompiler(jarFiles: List<File>): KotlinCompilerFacade {
+    return KotlinCompilerFacade(jarFiles.map { it.toURI().toURL() }.toTypedArray())
 }

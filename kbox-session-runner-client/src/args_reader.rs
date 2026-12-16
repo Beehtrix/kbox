@@ -18,6 +18,9 @@ const ARGUMENT_ANNOTATION: &str = "org/jetbrains/kotlin/cli/common/arguments/Arg
 fn arguments_class(target: CompilerTarget) -> &'static str {
     match target {
         CompilerTarget::Js => "org/jetbrains/kotlin/cli/common/arguments/K2JSCompilerArguments",
+        CompilerTarget::WasmJs | CompilerTarget::WasmWasi => {
+            "org/jetbrains/kotlin/cli/common/arguments/KotlinWasmCompilerArguments"
+        }
     }
 }
 
@@ -276,6 +279,20 @@ mod tests {
         );
         let help = args.iter().find(|arg| arg.name == "-help").unwrap();
         assert_eq!(help.description, "Print a synopsis of standard options.");
+    }
+
+    #[test]
+    fn each_target_reads_its_own_arguments_class() {
+        let class_of = |target| arguments_class(target).rsplit('/').next().unwrap();
+        assert_eq!(class_of(CompilerTarget::Js), "K2JSCompilerArguments");
+        assert_eq!(
+            class_of(CompilerTarget::WasmJs),
+            "KotlinWasmCompilerArguments"
+        );
+        assert_eq!(
+            class_of(CompilerTarget::WasmWasi),
+            "KotlinWasmCompilerArguments"
+        );
     }
 
     #[test]

@@ -14,8 +14,6 @@ use crate::store::{CompilerStore, InstalledCompiler, MARKER_FILE};
 
 const CHUNK_SIZE: usize = 64 * 1024;
 const PROGRESS_MIN_INTERVAL_MS: u128 = 100;
-/// Release archives append the build number to the version in `build.txt`.
-const RELEASE_BUILD_SEPARATOR: &str = "-release-";
 
 /// Download progress of a single release. `total` is `None` when the server does not report a size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,7 +168,7 @@ fn validate_version(
     let Some(build) = env.build_version() else {
         return Ok(());
     };
-    let Some(actual) = parse_build_version(build) else {
+    let Some(actual) = KotlinVersion::from_build(build) else {
         return Ok(());
     };
     if !actual.is_supported() {
@@ -184,16 +182,6 @@ fn validate_version(
         )));
     }
     Ok(())
-}
-
-/// Parses a `build.txt` version such as `2.3.21-release-298`, dropping the build number.
-fn parse_build_version(build: &str) -> Option<KotlinVersion> {
-    let build = build.trim();
-    let version = match build.rsplit_once(RELEASE_BUILD_SEPARATOR) {
-        Some((version, number)) if number.bytes().all(|b| b.is_ascii_digit()) => version,
-        _ => build,
-    };
-    KotlinVersion::parse(version)
 }
 
 fn check_not_cancelled(cancel: &AtomicBool) -> Result<(), CompilersError> {
@@ -440,17 +428,5 @@ mod tests {
 
             assert_eq!(installed.version, release.version);
         }
-    }
-
-    #[test]
-    fn build_version_ignores_the_release_build_number_only() {
-        let parse = |s| parse_build_version(s).map(|v| v.to_string());
-        assert_eq!(parse("2.3.21-release-298").as_deref(), Some("2.3.21"));
-        assert_eq!(parse("2.3.0-RC2-release-327").as_deref(), Some("2.3.0-RC2"));
-        assert_eq!(parse("2.2.0\n").as_deref(), Some("2.2.0"));
-        assert_eq!(
-            parse("2.5.255-SNAPSHOT").as_deref(),
-            Some("2.5.255-SNAPSHOT")
-        );
     }
 }

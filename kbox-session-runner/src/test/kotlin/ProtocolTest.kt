@@ -36,6 +36,24 @@ class ProtocolTest {
     }
 
     @Test
+    fun testTargetRequestsRoundTrip() {
+        for ((name, target) in listOf(
+            "compile.request.wasm.json" to WireTarget.Wasm
+        )) {
+            val line = sample(name)
+
+            val envelope = RunnerJson.decodeFromString<RequestEnvelope>(line)
+            val params = RunnerJson.decodeFromJsonElement<CompileParams>(envelope.params)
+            assertEquals(target, params.target)
+
+            val encoded = RunnerJson.encodeToString(
+                RequestEnvelope(envelope.id, envelope.method, RunnerJson.encodeToJsonElement(params))
+            )
+            assertEquals(line, encoded)
+        }
+    }
+
+    @Test
     fun testCompileResultRoundTrip() {
         val line = sample("compile.result.json")
 

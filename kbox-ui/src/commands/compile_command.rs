@@ -5,7 +5,10 @@ use crate::model::session::{CompileCancel, SessionKind};
 use anyhow::{Error, anyhow};
 use async_trait::async_trait;
 use gpui_kit::{AppContext, AsyncApp, Context, Entity};
-use kbox_core::{CompileResponse, CompilerTarget, JsCompiler, PipelineResponse, compile_js};
+use kbox_core::compiler::wasm::{WasmTarget, compile_wasm};
+use kbox_core::{
+    CompilerPhase, CompilerTarget, PhaseCompileResponse, PipelineResponse, compile_js,
+};
 use kbox_session_runner_client::session::{CompilerSession, RunnerError};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,7 +19,7 @@ use tempfile::tempdir;
 pub struct CompileCommand {
     pub code: String,
     /// Custom compiler args per pipeline stage.
-    pub args: BTreeMap<JsCompiler, Vec<String>>,
+    pub args: BTreeMap<CompilerPhase, Vec<String>>,
 }
 
 #[async_trait(?Send)]
@@ -42,14 +45,14 @@ pub(super) enum CompileOutcome {
 
 pub(super) async fn compile_snippet(
     code: String,
-    args: BTreeMap<JsCompiler, Vec<String>>,
+    args: BTreeMap<CompilerPhase, Vec<String>>,
     cancel: Arc<CompileCancel>,
     cx: &mut AsyncApp,
 ) -> Result<CompileOutcome, Error> {
     let logs = cx.read_global(|state: &AppState, _| state.logs.clone());
     logs.update(cx, |logs, cx| {
         logs.clear(cx);
-        logs.info("Starting Kotlin/JS compilation…", cx);
+        logs.info("Starting compilation…", cx);
     });
     // Switches away from a compiler whose files were removed since it was selected.
     cx.update(AppState::refresh_compilers).await;
@@ -57,7 +60,7 @@ pub(super) async fn compile_snippet(
     match run_pipeline(code, args, cancel.clone(), &logs, cx).await {
         Ok(Some((pipeline, output_dir))) if !cancel.is_cancelled() => {
             logs.update(cx, |logs, cx| {
-                for (name, module_result) in &pipeline.klib {
+                for (name, module_result) in &pipeline.phase_1 {
                     report_response(
                         logs,
                         module_result,
@@ -66,14 +69,17 @@ pub(super) async fn compile_snippet(
                         cx,
                     );
                 }
-                if let Some(js) = &pipeline.js {
-                    report_response(logs, js, "js", &output_dir, cx);
+                if let Some(response) = &pipeline.phase_2 {
+                    report_response(logs, response, "codegen", &output_dir, cx);
                 }
             });
-            if pipeline.js.is_some_and(|js| js.exit_code == 0) {
-                Ok(CompileOutcome::Succeeded(output_dir))
-            } else {
-                Ok(CompileOutcome::Failed)
+            match runnable_artifact(pipeline, &output_dir) {
+                Ok(Some(artifact)) => Ok(CompileOutcome::Succeeded(artifact)),
+                Ok(None) => Ok(CompileOutcome::Failed),
+                Err(error) => {
+                    logs.update(cx, |logs, cx| logs.error(error.to_string(), cx));
+                    Err(error)
+                }
             }
         }
         Ok(_) => Ok(report_stopped(&logs, cx)),
@@ -95,7 +101,7 @@ pub(super) async fn compile_snippet(
 
 async fn run_pipeline(
     code: String,
-    args: BTreeMap<JsCompiler, Vec<String>>,
+    args: BTreeMap<CompilerPhase, Vec<String>>,
     cancel: Arc<CompileCancel>,
     logs: &Entity<LogModel>,
     cx: &mut AsyncApp,
@@ -137,6 +143,22 @@ async fn run_pipeline(
                 compile_js(&mut session, &environment, code, &output_dir, &args)
             }
             None => return Err(anyhow!("Please select the compiler target.")),
+            Some(CompilerTarget::WasmJs) => compile_wasm(
+                &mut session,
+                &environment,
+                WasmTarget::WasmJs,
+                code,
+                &output_dir,
+                &args,
+            ),
+            Some(CompilerTarget::WasmWasi) => compile_wasm(
+                &mut session,
+                &environment,
+                WasmTarget::WasmWasi,
+                code,
+                &output_dir,
+                &args,
+            ),
         };
         let closed = session.close();
         let pipeline = result?;
@@ -148,6 +170,23 @@ async fn run_pipeline(
     .await
 }
 
+/// The file to run after `pipeline`: `None` when a phase failed (its diagnostics are already
+/// logged), an error when codegen succeeded but left no `main.mjs` or `main.js` behind.
+fn runnable_artifact(
+    pipeline: PipelineResponse,
+    output_dir: &Path,
+) -> Result<Option<PathBuf>, Error> {
+    match pipeline.phase_2 {
+        Some(codegen) if codegen.exit_code == 0 => codegen.artifact.map(Some).ok_or_else(|| {
+            anyhow!(
+                "Compilation did not produce main.mjs or main.js in '{}'.",
+                output_dir.join("build").display()
+            )
+        }),
+        _ => Ok(None),
+    }
+}
+
 fn report_stopped(logs: &Entity<LogModel>, cx: &mut AsyncApp) -> CompileOutcome {
     logs.update(cx, |logs, cx| logs.info("Compilation stopped", cx));
     CompileOutcome::Stopped
@@ -155,7 +194,7 @@ fn report_stopped(logs: &Entity<LogModel>, cx: &mut AsyncApp) -> CompileOutcome 
 
 fn report_response(
     logs: &mut LogModel,
-    response: &CompileResponse,
+    response: &PhaseCompileResponse,
     prefix: &str,
     output_dir: &Path,
     cx: &mut Context<LogModel>,
@@ -184,16 +223,17 @@ fn allocate_dir() -> Result<PathBuf, Error> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::CompileCommand;
+    use super::{CompileCommand, runnable_artifact};
     use crate::AppState;
     use crate::commands::Command;
     use crate::model::log::{LogEntry, LogEvent, LogLevel};
     use crate::model::session::{SessionEvent, SessionStage, SessionState};
     use crate::test_support::{init_app_state, init_app_state_in, install_fake_release};
     use gpui_kit::TestAppContext;
+    use kbox_core::{CompilerTarget, PhaseCompileResponse, PipelineResponse};
     use std::cell::RefCell;
     use std::collections::BTreeMap;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::rc::Rc;
 
     fn run_compile(
@@ -372,6 +412,109 @@ pub(super) mod tests {
     }
 
     /// Real end-to-end run; needs a Kotlin dist, so it is gated on `KOTLINC_SOURCES`.
+    #[test]
+    fn runnable_artifact_is_none_after_a_failed_phase() {
+        let failed = PipelineResponse {
+            phase_1: vec![("main".to_string(), response(1, None))],
+            phase_2: None,
+        };
+        assert_eq!(runnable_artifact(failed, Path::new("/out")).unwrap(), None);
+
+        let failed_codegen = PipelineResponse {
+            phase_1: vec![],
+            phase_2: Some(response(1, None)),
+        };
+        assert_eq!(
+            runnable_artifact(failed_codegen, Path::new("/out")).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn runnable_artifact_is_the_codegen_entry_file() {
+        let entry = PathBuf::from("/out/build/js/main.mjs");
+        let pipeline = PipelineResponse {
+            phase_1: vec![],
+            phase_2: Some(response(0, Some(entry.clone()))),
+        };
+        assert_eq!(
+            runnable_artifact(pipeline, Path::new("/out")).unwrap(),
+            Some(entry)
+        );
+    }
+
+    #[test]
+    fn successful_codegen_without_an_entry_file_is_an_error() {
+        let pipeline = PipelineResponse {
+            phase_1: vec![],
+            phase_2: Some(response(0, None)),
+        };
+        let error = runnable_artifact(pipeline, Path::new("/out")).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("did not produce main.mjs or main.js")
+        );
+    }
+
+    fn response(exit_code: i32, artifact: Option<PathBuf>) -> PhaseCompileResponse {
+        PhaseCompileResponse {
+            exit_code,
+            diagnostics: vec![],
+            stdout: String::new(),
+            time_ms: 0,
+            artifact,
+        }
+    }
+
+    /// Compiles `fun main() {}` for `target` with the dist at `KOTLINC_SOURCES` and returns the
+    /// output dir, or `None` when the variable is unset or the dist lacks the target's stdlib.
+    fn compile_with_real_kotlinc(
+        target: CompilerTarget,
+        cx: &mut TestAppContext,
+    ) -> Option<PathBuf> {
+        let sources = PathBuf::from(std::env::var_os(kbox_core::env::KOTLINC_SOURCES)?);
+        let env = kbox_core::CompilerEnvironment::from_sources(sources.clone()).ok()?;
+        let has_stdlib = match target {
+            CompilerTarget::WasmJs => env.wasm_js_stdlib_file().is_some(),
+            CompilerTarget::WasmWasi => env.wasm_wasi_stdlib_file().is_some(),
+            _ => true,
+        };
+        if !has_stdlib {
+            return None;
+        }
+        cx.update(|cx| {
+            init_app_state(Some(sources), cx);
+            let compiler = AppState::global(cx).compiler.clone();
+            compiler.update(cx, |compiler, cx| compiler.activate_target(target, cx));
+        });
+
+        let (result, entries) = execute_compile(cx);
+
+        result.expect("compilation should succeed");
+        let output = entries
+            .iter()
+            .find_map(|entry| entry.message.strip_prefix("Output is available here '"))
+            .expect("output dir is reported")
+            .trim_end_matches('\'');
+        Some(PathBuf::from(output))
+    }
+
+    #[gpui_kit::test]
+    fn compiles_a_wasm_js_snippet_with_a_real_kotlinc(cx: &mut TestAppContext) {
+        if let Some(output) = compile_with_real_kotlinc(CompilerTarget::WasmJs, cx) {
+            assert!(output.join("build/wasm/main.mjs").is_file());
+            assert!(output.join("build/wasm/main.wasm").is_file());
+        }
+    }
+
+    #[gpui_kit::test]
+    fn compiles_a_wasm_wasi_snippet_with_a_real_kotlinc(cx: &mut TestAppContext) {
+        if let Some(output) = compile_with_real_kotlinc(CompilerTarget::WasmWasi, cx) {
+            assert!(output.join("build/wasm/main.wasm").is_file());
+        }
+    }
+
     #[gpui_kit::test]
     fn compiles_a_snippet_with_a_real_kotlinc(cx: &mut TestAppContext) {
         let Some(sources) = std::env::var_os(kbox_core::env::KOTLINC_SOURCES) else {

@@ -1,17 +1,24 @@
 package dev.kbox.session.runner.compiler
 
+import dev.kbox.session.runner.dynamic.DynamicCliCompiler
 import dev.kbox.session.runner.dynamic.DynamicCompilerLocation
 import dev.kbox.session.runner.dynamic.DynamicContext
 import dev.kbox.session.runner.dynamic.DynamicK2JSCompiler
+import dev.kbox.session.runner.dynamic.DynamicKotlinWasmCompiler
 import dev.kbox.session.runner.dynamic.DynamicMessageCollector
 import dev.kbox.session.runner.dynamic.DynamicParseCommandLineArguments
 import java.net.URL
 import java.net.URLClassLoader
+import java.util.EnumMap
 
-class KotlinJsCompilerFacade(compilerJarUrls: Array<URL>): AutoCloseable {
+/**
+ * Runs every [CompilerTarget]'s compiler from one class loader over the compiler jars. Each target's compiler class
+ * loads on its first [compile], so a dist without one (e.g. no `KotlinWasmCompiler` before 2.4.0) still serves the rest.
+ */
+class KotlinCompilerFacade(compilerJarUrls: Array<URL>): AutoCloseable {
     private val classLoader: URLClassLoader = URLClassLoader(compilerJarUrls, ClassLoader.getPlatformClassLoader())
     private val context: DynamicContext = DynamicContext(classLoader)
-    private val compiler: DynamicK2JSCompiler = context.createInstance()
+    private val compilers: MutableMap<CompilerTarget, DynamicCliCompiler> = EnumMap(CompilerTarget::class.java)
     private val parseCliArgs: DynamicParseCommandLineArguments = context.wrapStatic()
     private val emptyServices: Any = context.getStaticField("org.jetbrains.kotlin.config.Services", "EMPTY")
         ?: error("Services.EMPTY not found")
@@ -21,7 +28,8 @@ class KotlinJsCompilerFacade(compilerJarUrls: Array<URL>): AutoCloseable {
         val diagnostics: List<CompilerDiagnostic>
     )
 
-    fun compile(args: List<String>): CompilationResult {
+    fun compile(target: CompilerTarget, args: List<String>): CompilationResult {
+        val compiler = compilers.getOrPut(target) { createCompiler(target) }
         val diagnostics = mutableListOf<CompilerDiagnostic>()
 
         fun reportDiagnostic(severityName: String, message: String, locationFacade: DynamicCompilerLocation?) {
@@ -74,6 +82,11 @@ class KotlinJsCompilerFacade(compilerJarUrls: Array<URL>): AutoCloseable {
 
         val exitCode = compiler.exec(collector, emptyServices, arguments)
         return CompilationResult(exitCode.getCode(), diagnostics)
+    }
+
+    private fun createCompiler(target: CompilerTarget): DynamicCliCompiler = when (target) {
+        CompilerTarget.JS -> context.createInstance<DynamicK2JSCompiler>()
+        CompilerTarget.WASM -> context.createInstance<DynamicKotlinWasmCompiler>()
     }
 
     override fun close() {

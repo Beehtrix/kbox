@@ -1,26 +1,23 @@
 package dev.kbox.session.runner
 
-import dev.kbox.session.runner.compiler.CompilerTarget
-import dev.kbox.session.runner.compiler.KotlinJsCompilerFacade
+import dev.kbox.session.runner.compiler.KotlinCompilerFacade
 import kotlin.system.measureTimeMillis
 
 /**
- * Runs compile steps on one [KotlinJsCompilerFacade] shared by every step of a Run. Compiler stdout is
+ * Runs compile steps on one [KotlinCompilerFacade] shared by every step of a Run. Compiler stdout is
  * captured through [router], which is installed once as `System.out`; this handler never swaps it.
  */
 class CompilerRunnerHandler(
-    private val facade: KotlinJsCompilerFacade,
+    private val facade: KotlinCompilerFacade,
     private val router: StdoutRouter
 ) : RunnerHandler {
 
     override fun compile(params: CompileParams): CompileResult {
-        when (params.target.toDomain()) {
-            CompilerTarget.JS -> Unit
-        }
-        val captured: Captured<KotlinJsCompilerFacade.CompilationResult>
+        val target = params.target.toDomain()
+        val captured: Captured<KotlinCompilerFacade.CompilationResult>
         val elapsed = measureTimeMillis {
             captured = try {
-                router.capture { facade.compile(params.args) }
+                router.capture { facade.compile(target, params.args) }
             } catch (e: Exception) {
                 throw executionFailed(e)
             } catch (e: LinkageError) {

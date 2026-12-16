@@ -9,12 +9,15 @@ pub mod js;
 pub mod persistence;
 pub mod target;
 pub mod version;
+pub mod wasm;
 
 pub use args::CompilerArg;
-pub use compiler::{CompileRequest, CompileResponse, CompilerExecutor, PipelineResponse};
+pub use compiler::{
+    CompileRequest, CompilerExecutor, CompilerPhase, PhaseCompileResponse, PipelineResponse,
+};
 pub use diagnostics::{CompilerDiagnostic, DiagnosticLocation, DiagnosticSeverity};
 pub use env::CompilerEnvironment;
-pub use js::{JsCompiler, compile_js, js_entry_file, js_pipeline};
+pub use js::{compile_js, js_entry_file, js_pipeline};
 pub use persistence::{
     load_selected_compiler_target, load_selected_compiler_version, save_selected_compiler_target,
     save_selected_compiler_version,

@@ -1,0 +1,1 @@
+{"id":2,"method":"compile","params":{"target":"WASM","args":["/tmp/kbox/sources/main/main.kt","-Xir-produce-klib-file","-Xwasm-target=wasm-wasi","-libraries","/kotlinc/lib/kotlin-stdlib-wasm-wasi.klib","-ir-output-dir","/tmp/kbox/build/klib","-ir-output-name","main"]}}
