@@ -1,6 +1,8 @@
 # Changelog
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Added
 - compile: Kotlin/Wasm targets: Wasm-JS on Kotlin 2.4.0+ and Wasm-WASI on Kotlin 2.4.20+ (#35)
 - ui: Compiler arguments editors for the Wasm pipeline stages, shown for the selected target (#35)
@@ -44,7 +46,8 @@ started from. ([#48](https://github.com/seclerp/kbox/issues/48))
 ### Added
 - Initial release of kbox
 
-[Unreleased]: https://github.com/seclerp/kbox/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/seclerp/kbox/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/seclerp/kbox/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/seclerp/kbox/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/seclerp/kbox/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/seclerp/kbox/compare/v0.1.0...v0.1.1
