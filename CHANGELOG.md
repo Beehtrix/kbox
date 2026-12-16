@@ -1,6 +1,16 @@
 # Changelog
 ## [Unreleased]
 
+### Added
+- compile: Kotlin/Wasm targets: Wasm-JS on Kotlin 2.4.0+ and Wasm-WASI on Kotlin 2.4.20+ (#35)
+- ui: Compiler arguments editors for the Wasm pipeline stages, shown for the selected target (#35)
+- compile: Report an error when the selected compiler is older than the target's supported range
+- docs: Limitations section in the README with the target support matrix and a security disclaimer
+
+### Fixed
+- compile: Resolve the run's output directory through symlinks on every platform, not only on Unix
+- compile: Report an error when compilation succeeds but produces no `main.mjs` or `main.js` to run
+
 ## [0.1.3] - 2026-12-14
 
 ### Changed
