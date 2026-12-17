@@ -1,6 +1,9 @@
 # Changelog
 ## [Unreleased]
 
+### Fixed
+- compile: Report a clear error when the runner's Java is older than Java 21 (#53 by @Beehtrix)
+
 ## [0.2.0] - 2026-12-16
 
 ### Added
