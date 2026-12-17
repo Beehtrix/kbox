@@ -1,6 +1,9 @@
 # Changelog
 ## [Unreleased]
 
+### Fixed
+- compile: Do not pass -Xir-produce-klib-file to Kotlin 2.4.21 and newer (#31)
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

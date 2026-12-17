@@ -10,6 +10,7 @@ use super::compiler::{
 };
 use super::env::CompilerEnvironment;
 use super::target::CompilerTarget;
+use crate::KotlinVersion;
 use crate::compiler::compiler::CompilerPhase;
 use crate::fs::{canonicalize, create_directory, path_to_str, prepare_dirs};
 use crate::program::{parse_program, save_program_files};
@@ -63,6 +64,7 @@ pub fn compile_js(
         |executor, module_name, klib_deps, sources| {
             compile_js_phase1(
                 executor,
+                compiler_env.version().as_ref(),
                 module_name,
                 klib_deps,
                 sources,
@@ -125,6 +127,7 @@ pub fn compile_js(
 
 fn compile_js_phase1(
     compiler_executor: &mut impl CompilerExecutor,
+    compiler_version: Option<&KotlinVersion>,
     module_name: &str,
     klib_deps: Vec<PathBuf>,
     module_source_files: &[PathBuf],
@@ -140,9 +143,15 @@ fn compile_js_phase1(
     for source in module_source_files {
         args.push(path_to_str(source)?.to_string());
     }
+
+    // The packed klib is produced by default since 2.4.21 and the flag is deprecated, so pass it
+    // only to older compilers; keep it for unknown versions, where dropping it could break them.
+    if compiler_version.is_none_or(|v| !v.is_at_least((2, 4, 21))) {
+        args.push("-Xir-produce-klib-file".into())
+    }
+
     args.extend(
         [
-            "-Xir-produce-klib-file",
             "-libraries",
             klib_deps_joined.as_str(),
             "-ir-output-dir",
@@ -713,5 +722,79 @@ fun main() { println(square(answer)) }
         let requests = executor.requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].compiler_target, CompilerTarget::Js);
+    }
+
+    #[test]
+    fn phase1_passes_the_klib_flag_to_compilers_older_than_2_4_21() {
+        let mut executor = FakeExecutor::new(&[0]);
+        let version = KotlinVersion::from_build("2.4.20-release-1").expect("version");
+
+        compile_js_phase1(
+            &mut executor,
+            Some(&version),
+            "main",
+            Vec::new(),
+            &[],
+            Path::new("klib"),
+            &[],
+        )
+        .expect("phase 1 compiles");
+
+        let requests = executor.requests.lock().unwrap();
+        assert!(
+            requests[0]
+                .args
+                .iter()
+                .any(|arg| arg == "-Xir-produce-klib-file")
+        );
+    }
+
+    #[test]
+    fn phase1_drops_the_klib_flag_since_2_4_21() {
+        let mut executor = FakeExecutor::new(&[0]);
+        let version = KotlinVersion::from_build("2.4.21-release-1").expect("version");
+
+        compile_js_phase1(
+            &mut executor,
+            Some(&version),
+            "main",
+            Vec::new(),
+            &[],
+            Path::new("klib"),
+            &[],
+        )
+        .expect("phase 1 compiles");
+
+        let requests = executor.requests.lock().unwrap();
+        assert!(
+            !requests[0]
+                .args
+                .iter()
+                .any(|arg| arg == "-Xir-produce-klib-file")
+        );
+    }
+
+    #[test]
+    fn phase1_keeps_the_klib_flag_when_the_version_is_unknown() {
+        let mut executor = FakeExecutor::new(&[0]);
+
+        compile_js_phase1(
+            &mut executor,
+            None,
+            "main",
+            Vec::new(),
+            &[],
+            Path::new("klib"),
+            &[],
+        )
+        .expect("phase 1 compiles");
+
+        let requests = executor.requests.lock().unwrap();
+        assert!(
+            requests[0]
+                .args
+                .iter()
+                .any(|arg| arg == "-Xir-produce-klib-file")
+        );
     }
 }
