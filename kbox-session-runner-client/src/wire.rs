@@ -31,8 +31,8 @@
 //!   `id, result, error`.
 
 use kbox_core::compiler::{
-    CompileRequest, CompilerDiagnostic, CompilerTarget, DiagnosticLocation, DiagnosticSeverity,
-    PhaseCompileResponse,
+    CompileRequest, CompilerDiagnostic, CompilerExecutionResponse, CompilerTarget,
+    DiagnosticLocation, DiagnosticSeverity,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -223,7 +223,7 @@ impl From<WireDiagnostic> for CompilerDiagnostic {
     }
 }
 
-impl From<CompileResult> for PhaseCompileResponse {
+impl From<CompileResult> for CompilerExecutionResponse {
     fn from(result: CompileResult) -> Self {
         Self {
             exit_code: result.exit_code,
@@ -458,7 +458,7 @@ mod tests {
         let wire = reply.result.expect("result");
         let wire_diagnostics = wire.diagnostics.clone();
 
-        let response = PhaseCompileResponse::from(wire);
+        let response = CompilerExecutionResponse::from(wire);
 
         assert_eq!(response.exit_code, 1);
         assert_eq!(response.time_ms, 120_i64);

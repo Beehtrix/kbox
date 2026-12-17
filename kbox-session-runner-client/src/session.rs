@@ -8,7 +8,7 @@
 use crate::process::{read_log_tail, resolve_binary};
 use crate::wire::{Compile, CompileParams, ReplyEnvelope, RequestEnvelope, RunnerMethod};
 use kbox_core::CompilerEnvironment;
-use kbox_core::compiler::{CompileRequest, CompilerExecutor, PhaseCompileResponse};
+use kbox_core::compiler::{CompileRequest, CompilerExecutionResponse, CompilerExecutor};
 use kbox_core::paths;
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
@@ -323,10 +323,13 @@ impl CompilerSession {
 }
 
 impl CompilerExecutor for CompilerSession {
-    fn compile(&mut self, request: CompileRequest) -> Result<PhaseCompileResponse, anyhow::Error> {
+    fn compile(
+        &mut self,
+        request: CompileRequest,
+    ) -> Result<CompilerExecutionResponse, anyhow::Error> {
         let params = CompileParams::from(&request);
         let result = self.call::<Compile>(&params)?;
-        Ok(PhaseCompileResponse::from(result))
+        Ok(CompilerExecutionResponse::from(result))
     }
 }
 
@@ -578,9 +581,9 @@ mod tests {
         fn compile(
             &mut self,
             request: CompileRequest,
-        ) -> Result<PhaseCompileResponse, anyhow::Error> {
+        ) -> Result<CompilerExecutionResponse, anyhow::Error> {
             let result = self.0.call::<Compile>(&CompileParams::from(&request))?;
-            Ok(PhaseCompileResponse::from(result))
+            Ok(CompilerExecutionResponse::from(result))
         }
     }
 
@@ -677,8 +680,12 @@ mod tests {
         .expect("pipeline");
         eprintln!("Run wall time: {:?}", started.elapsed());
 
-        assert_eq!(response.phase_1[0].1.exit_code, 0, "{:?}", response.phase_1);
-        let js = response.phase_2.expect("js stage ran");
+        assert_eq!(
+            response.phases[0].modules_response["main"].exit_code, 0,
+            "{:?}",
+            response.phases
+        );
+        let js = &response.phases[1].modules_response["main"];
         assert_eq!(js.exit_code, 0, "{js:?}");
         // Without `-Xes-modules` among the args the compiler emits `main.js`, not `main.mjs`.
         assert!(out.path().join("build/js/main.js").exists(), "{js:?}");

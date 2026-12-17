@@ -1,4 +1,4 @@
-use kbox_core::compiler::wasm::wasm_pipeline;
+use kbox_core::compiler::wasm::{WasmTarget, wasm_pipeline};
 use kbox_core::{CompilerPhase, CompilerTarget, js_pipeline};
 
 /// Parses args-editor text into compiler arguments: one argument per
@@ -14,23 +14,31 @@ pub fn parse_args(text: &str) -> Vec<String> {
 /// Presentation label of a pipeline stage.
 pub fn stage_label(stage: CompilerPhase) -> &'static str {
     match stage {
-        CompilerPhase::JsPhase1 => "Kotlin → JS klib",
-        CompilerPhase::JsPhase2 => "Klib → JS",
-        CompilerPhase::WasmPhase1 => "Kotlin → Wasm Klib",
-        CompilerPhase::WasmPhase2 => "Klib → Wasm",
+        CompilerPhase::Klib => "Kotlin → klib",
+        CompilerPhase::Js => "klib → js",
+        CompilerPhase::WasmJs => "klib → wasm-js",
+        CompilerPhase::WasmWasi => "klib → wasm-wasi",
     }
 }
 
-/// Every stage with an args editor, across all targets' pipelines.
+/// Every stage with an args editor, across all targets' pipelines. The klib stage is shared
+/// by the JS and Wasm pipelines, so it has one editor.
 pub fn all_stages() -> impl Iterator<Item = CompilerPhase> {
-    js_pipeline().iter().chain(wasm_pipeline()).copied()
+    [
+        CompilerPhase::Klib,
+        CompilerPhase::Js,
+        CompilerPhase::WasmJs,
+        CompilerPhase::WasmWasi,
+    ]
+    .into_iter()
 }
 
 /// The stages whose args editors apply to `target`. `None` (before the startup pick) is JS.
 pub fn target_stages(target: Option<CompilerTarget>) -> &'static [CompilerPhase] {
     match target {
         None | Some(CompilerTarget::Js) => js_pipeline(),
-        Some(CompilerTarget::WasmJs | CompilerTarget::WasmWasi) => wasm_pipeline(),
+        Some(CompilerTarget::WasmJs) => wasm_pipeline(&WasmTarget::WasmJs),
+        Some(CompilerTarget::WasmWasi) => wasm_pipeline(&WasmTarget::WasmWasi),
         Some(CompilerTarget::Jvm) => &[],
     }
 }
@@ -67,10 +75,13 @@ mod tests {
     fn target_stages_follow_the_selected_target() {
         assert_eq!(target_stages(None), js_pipeline());
         assert_eq!(target_stages(Some(CompilerTarget::Js)), js_pipeline());
-        assert_eq!(target_stages(Some(CompilerTarget::WasmJs)), wasm_pipeline());
+        assert_eq!(
+            target_stages(Some(CompilerTarget::WasmJs)),
+            wasm_pipeline(&WasmTarget::WasmJs)
+        );
         assert_eq!(
             target_stages(Some(CompilerTarget::WasmWasi)),
-            wasm_pipeline()
+            wasm_pipeline(&WasmTarget::WasmWasi)
         );
     }
 

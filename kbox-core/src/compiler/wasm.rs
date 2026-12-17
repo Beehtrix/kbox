@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Error, anyhow};
 
 use super::compiler::{
-    CompileRequest, CompilerExecutor, PhaseCompileResponse, PipelineResponse, compile_klibs,
-    custom_stage_args_for,
+    CompileRequest, CompilerExecutionResponse, CompilerExecutor, PipelinePhaseResponse,
+    PipelineResponse, compile_klibs, custom_stage_args_for,
 };
 use super::env::CompilerEnvironment;
 use super::target::CompilerTarget;
@@ -53,12 +53,23 @@ impl WasmTarget {
             WasmTarget::WasmWasi => "-Xwasm-target=wasm-wasi",
         }
     }
+
+    /// The name of the pipeline's second, codegen phase.
+    fn phase2(&self) -> CompilerPhase {
+        match self {
+            WasmTarget::WasmJs => CompilerPhase::WasmJs,
+            WasmTarget::WasmWasi => CompilerPhase::WasmWasi,
+        }
+    }
 }
 
-/// Stages of the Kotlin/Wasm pipeline, in execution order.
+/// Stages of the Kotlin/Wasm pipeline for `target`, in execution order.
 ///
-pub fn wasm_pipeline() -> &'static [CompilerPhase] {
-    &[CompilerPhase::WasmPhase1, CompilerPhase::WasmPhase2]
+pub fn wasm_pipeline(target: &WasmTarget) -> &'static [CompilerPhase] {
+    match target {
+        WasmTarget::WasmJs => &[CompilerPhase::Klib, CompilerPhase::WasmJs],
+        WasmTarget::WasmWasi => &[CompilerPhase::Klib, CompilerPhase::WasmWasi],
+    }
 }
 
 /// `build/wasm/main.mjs` if it exists, else `build/wasm/main.js`.
@@ -98,7 +109,7 @@ pub fn compile_wasm(
         .map(|m| (m.name.as_str(), klib_dir.join(format!("{}.klib", m.name))))
         .collect();
 
-    let klib_result = compile_klibs(
+    let klib_modules = compile_klibs(
         compiler_executor,
         wasm_target.stdlib_file(compiler_env)?,
         &program,
@@ -112,17 +123,20 @@ pub fn compile_wasm(
                 klib_deps,
                 sources,
                 &klib_dir,
-                custom_stage_args_for(custom_args, &CompilerPhase::WasmPhase1),
+                custom_stage_args_for(custom_args, &CompilerPhase::Klib),
             )
         },
     )?;
 
-    if let Some((_, response)) = klib_result.last()
-        && response.exit_code != 0
+    if klib_modules
+        .values()
+        .any(|response| response.exit_code != 0)
     {
         return Ok(PipelineResponse {
-            phase_1: klib_result,
-            phase_2: None,
+            phases: vec![PipelinePhaseResponse {
+                name: CompilerPhase::Klib,
+                modules_response: klib_modules,
+            }],
         });
     }
 
@@ -146,7 +160,7 @@ pub fn compile_wasm(
         main_klib_file,
         main_klib_deps,
         wasm_dir,
-        custom_stage_args_for(custom_args, &CompilerPhase::WasmPhase2),
+        custom_stage_args_for(custom_args, &wasm_target.phase2()),
     )?;
 
     if codegen_response.exit_code == 0 {
@@ -154,8 +168,16 @@ pub fn compile_wasm(
     }
 
     Ok(PipelineResponse {
-        phase_1: klib_result,
-        phase_2: Some(codegen_response),
+        phases: vec![
+            PipelinePhaseResponse {
+                name: CompilerPhase::Klib,
+                modules_response: klib_modules,
+            },
+            PipelinePhaseResponse {
+                name: wasm_target.phase2(),
+                modules_response: HashMap::from([(main_module.name.clone(), codegen_response)]),
+            },
+        ],
     })
 }
 
@@ -167,7 +189,7 @@ fn compile_wasm_phase1(
     module_source_files: &[PathBuf],
     klib_out_dir: &Path,
     custom_args: &[String],
-) -> Result<PhaseCompileResponse, Error> {
+) -> Result<CompilerExecutionResponse, Error> {
     let klib_out_dir_str = path_to_str(klib_out_dir)?;
     let klib_deps_joined = env::join_paths(&klib_deps)?
         .into_string()
@@ -206,7 +228,7 @@ fn compile_wasm_phase2(
     klib_deps: Vec<PathBuf>,
     js_out_dir: &Path,
     custom_args: &[String],
-) -> Result<PhaseCompileResponse, Error> {
+) -> Result<CompilerExecutionResponse, Error> {
     let klib_str = path_to_str(module_klib_file)?;
     let js_out_dir_str = path_to_str(js_out_dir)?;
 
@@ -256,11 +278,11 @@ mod tests {
     }
 
     impl CompilerExecutor for FakeExecutor {
-        fn compile(&mut self, request: CompileRequest) -> Result<PhaseCompileResponse, Error> {
+        fn compile(&mut self, request: CompileRequest) -> Result<CompilerExecutionResponse, Error> {
             let mut requests = self.requests.lock().unwrap();
             let exit_code = self.exit_codes.get(requests.len()).copied().unwrap_or(0);
             requests.push(request);
-            Ok(PhaseCompileResponse {
+            Ok(CompilerExecutionResponse {
                 exit_code,
                 diagnostics: vec![],
                 stdout: String::new(),
@@ -277,7 +299,7 @@ mod tests {
     }
 
     impl CompilerExecutor for WritingExecutor {
-        fn compile(&mut self, request: CompileRequest) -> Result<PhaseCompileResponse, Error> {
+        fn compile(&mut self, request: CompileRequest) -> Result<CompilerExecutionResponse, Error> {
             let value_of = |flag: &str| {
                 let ix = request.args.iter().position(|arg| arg == flag).unwrap();
                 request.args[ix + 1].clone()
@@ -294,7 +316,7 @@ mod tests {
             let file = PathBuf::from(value_of("-ir-output-dir"))
                 .join(format!("{}.{ext}", value_of("-ir-output-name")));
             fs::write(&file, "").unwrap();
-            Ok(PhaseCompileResponse {
+            Ok(CompilerExecutionResponse {
                 exit_code: 0,
                 diagnostics: vec![],
                 stdout: String::new(),
@@ -342,8 +364,10 @@ mod tests {
         )
         .expect("pipeline should succeed");
 
-        assert_eq!(response.phase_1[0].1.exit_code, 0);
-        assert!(response.phase_2.is_some());
+        assert_eq!(response.phases.len(), 2);
+        assert_eq!(response.phases[0].name, CompilerPhase::Klib);
+        assert_eq!(response.phases[0].modules_response["main"].exit_code, 0);
+        assert_eq!(response.phases[1].name, CompilerPhase::WasmJs);
 
         let out_dir = expected_output_dir(out);
         let main_kt = out_dir.join("sources/main/main.kt");
@@ -437,8 +461,8 @@ mod tests {
         let env = test_compiler_env();
         let mut executor = FakeExecutor::new(&[0, 0]);
         let mut custom_args = BTreeMap::new();
-        custom_args.insert(CompilerPhase::WasmPhase1, vec!["-nowarn".to_string()]);
-        custom_args.insert(CompilerPhase::WasmPhase2, vec!["-Xjs-strict".to_string()]);
+        custom_args.insert(CompilerPhase::Klib, vec!["-nowarn".to_string()]);
+        custom_args.insert(CompilerPhase::WasmJs, vec!["-Xjs-strict".to_string()]);
 
         let response = compile_wasm(
             &mut executor,
@@ -450,7 +474,7 @@ mod tests {
         )
         .expect("pipeline should succeed");
 
-        assert_eq!(response.phase_1[0].1.exit_code, 0);
+        assert_eq!(response.phases[0].modules_response["main"].exit_code, 0);
 
         let out_dir = expected_output_dir(out);
         let main_kt = out_dir.join("sources/main/main.kt");
@@ -666,12 +690,13 @@ fun main() { println(square(answer)) }
         )
         .expect("pipeline itself should not fail");
 
-        assert_eq!(response.phase_1.len(), 2);
-        assert_eq!(response.phase_1[0].0, "utils");
-        assert_eq!(response.phase_1[0].1.exit_code, 0);
-        assert_eq!(response.phase_1[1].0, "math");
-        assert_eq!(response.phase_1[1].1.exit_code, 1);
-        assert!(response.phase_2.is_none());
+        assert_eq!(response.phases.len(), 1);
+        let klib = &response.phases[0];
+        assert_eq!(klib.name, CompilerPhase::Klib);
+        assert_eq!(klib.modules_response.len(), 2);
+        assert_eq!(klib.modules_response["utils"].exit_code, 0);
+        assert_eq!(klib.modules_response["math"].exit_code, 1);
+        assert!(!klib.modules_response.contains_key("main"));
 
         // The failed module's dependants never reach the compiler.
         let requests = executor.requests.lock().unwrap();
@@ -724,6 +749,7 @@ fun main() { println(square(answer)) }
             let dir = tempdir().expect("tempdir");
             let env = test_compiler_env();
             let mut executor = WritingExecutor { phase2_ext: ext };
+            let phase2 = target.phase2();
 
             let response = compile_wasm(
                 &mut executor,
@@ -736,12 +762,14 @@ fun main() { println(square(answer)) }
             .expect("pipeline should succeed");
 
             let out_dir = expected_output_dir(dir.path());
+            assert_eq!(response.phases[0].name, CompilerPhase::Klib);
             assert_eq!(
-                response.phase_1[0].1.artifact,
+                response.phases[0].modules_response["main"].artifact,
                 Some(out_dir.join("build/klib/main.klib"))
             );
+            assert_eq!(response.phases[1].name, phase2);
             assert_eq!(
-                response.phase_2.expect("wasm stage ran").artifact,
+                response.phases[1].modules_response["main"].artifact,
                 Some(out_dir.join("build/wasm").join(entry))
             );
         }
@@ -802,8 +830,12 @@ fun main() { println(square(answer)) }
     #[test]
     fn wasm_pipeline_lists_the_wasm_stages_in_execution_order() {
         assert_eq!(
-            wasm_pipeline(),
-            &[CompilerPhase::WasmPhase1, CompilerPhase::WasmPhase2]
+            wasm_pipeline(&WasmTarget::WasmJs),
+            &[CompilerPhase::Klib, CompilerPhase::WasmJs]
+        );
+        assert_eq!(
+            wasm_pipeline(&WasmTarget::WasmWasi),
+            &[CompilerPhase::Klib, CompilerPhase::WasmWasi]
         );
     }
 
@@ -852,8 +884,9 @@ fun main() { println(square(answer)) }
         )
         .expect("pipeline itself should not fail");
 
-        assert_eq!(response.phase_1[0].1.exit_code, 1);
-        assert!(response.phase_2.is_none());
+        assert_eq!(response.phases.len(), 1);
+        assert_eq!(response.phases[0].name, CompilerPhase::Klib);
+        assert_eq!(response.phases[0].modules_response["main"].exit_code, 1);
         let requests = executor.requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].compiler_target, CompilerTarget::WasmJs);
