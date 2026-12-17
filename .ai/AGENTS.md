@@ -88,6 +88,10 @@ type(scope): Summary
 
 ## Changelog guidelines
 
+Don't record every change: only important user-facing ones. The exception is a feature or bug with
+a public issue ticket — record those even when minor. Refactors and other internal changes get no
+entry.
+
 `CHANGELOG.md` entries go under `## [Unreleased]`, in the section matching the change (`### Added`,
 `### Changed`, `### Fixed`…); release rules live in `docs/releasing.md`. One bullet per change, in a
 format close to the commit one (`[]` parts are optional):
