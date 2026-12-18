@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use gpui_kit::{AppContext, AsyncApp, Context, Entity};
 use kbox_core::compiler::wasm::{WasmTarget, compile_wasm};
 use kbox_core::{
-    CompilerPhase, CompilerTarget, PhaseCompileResponse, PipelineResponse, compile_js,
+    CompilerExecutionResponse, CompilerPhase, CompilerTarget, PipelineResponse, compile_js,
 };
 use kbox_session_runner_client::session::{CompilerSession, RunnerError};
 use std::collections::BTreeMap;
@@ -60,17 +60,16 @@ pub(super) async fn compile_snippet(
     match run_pipeline(code, args, cancel.clone(), &logs, cx).await {
         Ok(Some((pipeline, output_dir))) if !cancel.is_cancelled() => {
             logs.update(cx, |logs, cx| {
-                for (name, module_result) in &pipeline.phase_1 {
-                    report_response(
-                        logs,
-                        module_result,
-                        &format!("{name}:klib"),
-                        &output_dir,
-                        cx,
-                    );
-                }
-                if let Some(response) = &pipeline.phase_2 {
-                    report_response(logs, response, "codegen", &output_dir, cx);
+                for phase in &pipeline.phases {
+                    for (module, module_result) in &phase.modules_response {
+                        report_response(
+                            logs,
+                            module_result,
+                            &format!("{module}:{}", phase.name),
+                            &output_dir,
+                            cx,
+                        );
+                    }
                 }
             });
             match runnable_artifact(pipeline, &output_dir) {
@@ -179,15 +178,23 @@ fn runnable_artifact(
     pipeline: PipelineResponse,
     output_dir: &Path,
 ) -> Result<Option<PathBuf>, Error> {
-    match pipeline.phase_2 {
-        Some(codegen) if codegen.exit_code == 0 => codegen.artifact.map(Some).ok_or_else(|| {
-            anyhow!(
-                "Compilation did not produce main.mjs or main.js in '{}'.",
-                output_dir.join("build").display()
-            )
-        }),
-        _ => Ok(None),
+    let Some(codegen) = pipeline
+        .phases
+        .last()
+        .filter(|phase| phase.name != CompilerPhase::Klib)
+        .and_then(|phase| phase.modules_response.values().next())
+    else {
+        return Ok(None);
+    };
+    if codegen.exit_code != 0 {
+        return Ok(None);
     }
+    codegen.artifact.clone().map(Some).ok_or_else(|| {
+        anyhow!(
+            "Compilation did not produce main.mjs or main.js in '{}'.",
+            output_dir.join("build").display()
+        )
+    })
 }
 
 fn report_stopped(logs: &Entity<LogModel>, cx: &mut AsyncApp) -> CompileOutcome {
@@ -197,7 +204,7 @@ fn report_stopped(logs: &Entity<LogModel>, cx: &mut AsyncApp) -> CompileOutcome 
 
 fn report_response(
     logs: &mut LogModel,
-    response: &PhaseCompileResponse,
+    response: &CompilerExecutionResponse,
     prefix: &str,
     output_dir: &Path,
     cx: &mut Context<LogModel>,
@@ -233,9 +240,12 @@ pub(super) mod tests {
     use crate::model::session::{SessionEvent, SessionStage, SessionState};
     use crate::test_support::{init_app_state, init_app_state_in, install_fake_release};
     use gpui_kit::TestAppContext;
-    use kbox_core::{CompilerTarget, PhaseCompileResponse, PipelineResponse};
+    use kbox_core::{
+        CompilerExecutionResponse, CompilerPhase, CompilerTarget, PipelinePhaseResponse,
+        PipelineResponse,
+    };
     use std::cell::RefCell;
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, HashMap};
     use std::path::{Path, PathBuf};
     use std::rc::Rc;
 
@@ -417,15 +427,20 @@ pub(super) mod tests {
     /// Real end-to-end run; needs a Kotlin dist, so it is gated on `KOTLINC_SOURCES`.
     #[test]
     fn runnable_artifact_is_none_after_a_failed_phase() {
-        let failed = PipelineResponse {
-            phase_1: vec![("main".to_string(), response(1, None))],
-            phase_2: None,
+        let failed_klib = PipelineResponse {
+            phases: vec![phase_response(
+                CompilerPhase::Klib,
+                "main",
+                response(1, None),
+            )],
         };
-        assert_eq!(runnable_artifact(failed, Path::new("/out")).unwrap(), None);
+        assert_eq!(
+            runnable_artifact(failed_klib, Path::new("/out")).unwrap(),
+            None
+        );
 
         let failed_codegen = PipelineResponse {
-            phase_1: vec![],
-            phase_2: Some(response(1, None)),
+            phases: vec![phase_response(CompilerPhase::Js, "main", response(1, None))],
         };
         assert_eq!(
             runnable_artifact(failed_codegen, Path::new("/out")).unwrap(),
@@ -437,8 +452,11 @@ pub(super) mod tests {
     fn runnable_artifact_is_the_codegen_entry_file() {
         let entry = PathBuf::from("/out/build/js/main.mjs");
         let pipeline = PipelineResponse {
-            phase_1: vec![],
-            phase_2: Some(response(0, Some(entry.clone()))),
+            phases: vec![phase_response(
+                CompilerPhase::Js,
+                "main",
+                response(0, Some(entry.clone())),
+            )],
         };
         assert_eq!(
             runnable_artifact(pipeline, Path::new("/out")).unwrap(),
@@ -449,8 +467,7 @@ pub(super) mod tests {
     #[test]
     fn successful_codegen_without_an_entry_file_is_an_error() {
         let pipeline = PipelineResponse {
-            phase_1: vec![],
-            phase_2: Some(response(0, None)),
+            phases: vec![phase_response(CompilerPhase::Js, "main", response(0, None))],
         };
         let error = runnable_artifact(pipeline, Path::new("/out")).unwrap_err();
         assert!(
@@ -460,8 +477,20 @@ pub(super) mod tests {
         );
     }
 
-    fn response(exit_code: i32, artifact: Option<PathBuf>) -> PhaseCompileResponse {
-        PhaseCompileResponse {
+    /// A phase response with a single module result.
+    fn phase_response(
+        name: CompilerPhase,
+        module: &str,
+        response: CompilerExecutionResponse,
+    ) -> PipelinePhaseResponse {
+        PipelinePhaseResponse {
+            name,
+            modules_response: HashMap::from([(module.to_string(), response)]),
+        }
+    }
+
+    fn response(exit_code: i32, artifact: Option<PathBuf>) -> CompilerExecutionResponse {
+        CompilerExecutionResponse {
             exit_code,
             diagnostics: vec![],
             stdout: String::new(),

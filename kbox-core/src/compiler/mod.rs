@@ -13,7 +13,8 @@ pub mod wasm;
 
 pub use args::CompilerArg;
 pub use compiler::{
-    CompileRequest, CompilerExecutor, CompilerPhase, PhaseCompileResponse, PipelineResponse,
+    CompileRequest, CompilerExecutionResponse, CompilerExecutor, CompilerPhase,
+    PipelinePhaseResponse, PipelineResponse,
 };
 pub use diagnostics::{CompilerDiagnostic, DiagnosticLocation, DiagnosticSeverity};
 pub use env::CompilerEnvironment;

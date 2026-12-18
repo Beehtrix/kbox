@@ -55,6 +55,9 @@ App icons — from the repo root (`icons/build-icons.sh` regenerates `icons/app/
 These are hard requirements, not suggestions. CI enforces all of them — don't push red.
 
 - **Never write any code until explicitly asked to.**
+- **Never merge `main` into a branch.** To take in upstream changes (resolve conflicts, sync with
+  `main`), **always rebase** the branch onto `main` and force-push. History stays linear: no merge
+  commits, ever.
 - Touched Rust code → **always** run `cargo fmt` from the root before finishing, and keep clippy
   warning-free (`-D warnings`).
 - Touched dependencies (`Cargo.toml`, `Cargo.lock`) → **always** run `cargo audit` first
@@ -87,6 +90,10 @@ type(scope): Summary
   pointer-bump commit here. Never remove `exclude = ["third_party"]` from the root `Cargo.toml`.
 
 ## Changelog guidelines
+
+Don't record every change: only important user-facing ones. The exception is a feature or bug with
+a public issue ticket — record those even when minor. Refactors and other internal changes get no
+entry.
 
 `CHANGELOG.md` entries go under `## [Unreleased]`, in the section matching the change (`### Added`,
 `### Changed`, `### Fixed`…); release rules live in `docs/releasing.md`. One bullet per change, in a

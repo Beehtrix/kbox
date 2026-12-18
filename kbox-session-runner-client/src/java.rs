@@ -9,6 +9,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The Win32 `CREATE_NO_WINDOW` process-creation flag: the child runs with a hidden
+/// console instead of flashing a terminal window next to the GUI.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// The oldest Java major version that can load the session runner classes.
 pub(crate) const MIN_RUNNER_JAVA_MAJOR: u32 = 21;
 
@@ -69,7 +74,15 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
 }
 
 fn detect_java(java: &Path) -> Option<JavaRuntime> {
-    let output = Command::new(java).arg("-version").output().ok()?;
+    let mut command = Command::new(java);
+    command.arg("-version");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = command.output().ok()?;
     let mut text = String::from_utf8_lossy(&output.stderr).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stdout));
     let version = parse_java_version(&text)?;

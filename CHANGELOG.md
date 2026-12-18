@@ -1,7 +1,13 @@
 # Changelog
 ## [Unreleased]
 
+### Changed
+- ui: Bump the vendored gpui-kit to v1.0.0: closing the last file tab empties
+the center as before, side docks now pin their last panel, and middle-click
+closes a tab without the fork patch (#50)
+
 ### Fixed
+- compile: Do not pass -Xir-produce-klib-file to Kotlin 2.4.21 and newer (#31)
 - compile: Report a clear error when the runner's Java is older than Java 21 (#53 by @Beehtrix)
 
 ## [0.2.0] - 2026-12-16

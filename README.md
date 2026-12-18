@@ -35,6 +35,13 @@ brew install seclerp/tap/kbox
 
 Install Java 21 with `brew install openjdk@21` if you don't have it.
 
+To update to the latest release:
+
+```
+brew update
+brew upgrade seclerp/tap/kbox
+```
+
 ### Windows
 
 ```
@@ -42,6 +49,12 @@ winget install seclerp.kbox
 ```
 
 Open a new terminal after the install so `kbox` is on your `PATH`.
+
+To update to the latest release:
+
+```
+winget upgrade seclerp.kbox
+```
 
 ### Linux
 
